@@ -1,12 +1,11 @@
 // ==UserScript==
 // @name         Teams Local Avatars
 // @namespace    local.teams.avatars
-// @version      1.0.0
+// @version      1.1.0
 // @description  Give Teams contacts a profile picture of your choosing, shown only in your browser.
 // @match        https://teams.microsoft.com/*
 // @match        https://teams.cloud.microsoft/*
 // @run-at       document-start
-// @inject-into  page
 // @grant        none
 // ==/UserScript==
 
@@ -15,7 +14,8 @@
 
   // ===========================================================================
   // 1. YOUR PHOTOS
-  //    Key:   the person's email, display name, or ID (case doesn't matter).
+  //    Key:   the person's ID (best) or display name -- copy it from the console.
+  //           Emails don't work: Teams doesn't put them in picture requests.
   //    Value: a data: URL of the picture -- see README.md for how to make one,
   //           or use placeholder('AB', '#color') to test with coloured initials.
   // ===========================================================================
@@ -25,10 +25,12 @@
   };
 
   // ===========================================================================
-  // 2. DEBUG = true prints every avatar Teams asks for in the console
-  //    (Cmd+Option+K). Use it to find the right key for each person.
+  // 2. What to print in the console (Cmd+Option+K):
+  //    'missing' -- people who have no Teams photo, with a line ready to paste
+  //    'all'     -- every avatar request, with what Teams answered
+  //    'off'     -- nothing
   // ===========================================================================
-  const DEBUG = true;
+  const LOG = 'missing';
 
   // ---------------------------------------------------------------------------
 
@@ -44,49 +46,72 @@
   const norm = (s) => String(s).trim().toLowerCase().replace(/\s+/g, ' ');
   const table = new Map(Object.entries(PHOTOS).map(([k, v]) => [norm(k), v]));
 
-  const logged = new Set();
-  const logOnce = (msg, ...rest) => {
-    if (!DEBUG || logged.has(msg)) return;
-    logged.add(msg);
-    console.log('%c[avatars]', 'color:#b4472e;font-weight:bold', msg, ...rest);
-  };
+  const say = (...a) => console.log('%c[avatars]', 'color:#b4472e;font-weight:bold', ...a);
+  const said = new Set();
+  const sayOnce = (id, ...a) => { if (!said.has(id)) { said.add(id); say(...a); } };
 
-  // --- Which person is this request for? ------------------------------------
+  // --- Who is this request for? ---------------------------------------------
 
   // Avatar URLs look like:
-  //   /api/mt/<region>/beta/users/8:orgid:<guid>/profilepicturev2?displayname=Jane%20Doe&size=HR64x64
-  //   /api/mt/<region>/beta/users/jane.doe@contoso.com/profilepicturev2
+  //   /api/mt/part/<region>/beta/users/<you>/profilepicturev2/8:orgid:<their-guid>?displayName=Jane%20Doe&size=HR64x64
   //   graph.microsoft.com/v1.0/users/<id>/photo/$value
   const AVATAR_PATH = /profilepicture|\/photos?(\/|$)/i;
-  const ID_PARAMS = ['upn', 'userid', 'objectid', 'mri', 'user', 'id', 'displayname'];
+  const ID_PARAMS = ['upn', 'userid', 'objectid', 'mri', 'user', 'id'];
+  const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const stripPrefix = (s) => s.replace(/^\d+:orgid:/i, '');
 
-  function keysFor(rawUrl) {
-    if (!rawUrl || /^(data|blob):/i.test(rawUrl)) return [];
+  // Returns { name, id, keys } or null if this isn't a person's avatar.
+  function whoIs(rawUrl) {
+    if (!rawUrl || /^(data|blob):/i.test(rawUrl)) return null;
     let url;
-    try { url = new URL(rawUrl, location.href); } catch { return []; }
-    if (!AVATAR_PATH.test(url.pathname)) return [];
+    try { url = new URL(rawUrl, location.href); } catch { return null; }
+    if (!AVATAR_PATH.test(url.pathname)) return null;
 
-    const keys = [];
-    const inPath = url.pathname.match(/\/users\/([^/]+)\//i);
-    if (inPath) keys.push(stripPrefix(decodeURIComponent(inPath[1])));
-    for (const [name, value] of url.searchParams) {
-      if (ID_PARAMS.includes(name.toLowerCase())) keys.push(stripPrefix(value));
+    let name = '';
+    const ids = [];
+    for (const [param, value] of url.searchParams) {
+      const p = param.toLowerCase();
+      if (p === 'displayname') name = value;
+      else if (ID_PARAMS.includes(p)) ids.push(stripPrefix(value));
     }
-    return keys.map(norm).filter(Boolean);
+    // The contact's ID comes after "profilepicturev2/" when present; the
+    // "/users/<id>/" segment before it is the signed-in account.
+    const afterPic = url.pathname.match(/\/(?:profilepicture\w*|photos?)\/([^/$][^/]*)/i);
+    const inUsers = url.pathname.match(/\/users\/([^/]+)\//i);
+    const pathId = afterPic ? afterPic[1] : inUsers && inUsers[1];
+    if (pathId) ids.push(stripPrefix(decodeURIComponent(pathId)));
+
+    // Teams, channels and group chats aren't people -- skip them.
+    const id = ids.find((x) => GUID.test(x) || x.includes('@'));
+    if (!id) return null;
+
+    return { name, id, keys: [id, ...ids, name].map(norm).filter(Boolean) };
   }
 
-  function photoFor(url) {
-    const keys = keysFor(url);
-    if (!keys.length) return null;
+  function photoFor(who) {
+    const key = who && who.keys.find((k) => table.has(k));
+    if (!key) return null;
+    if (LOG === 'all') sayOnce('hit:' + key, `replaced: ${who.name || key}`);
+    return table.get(key);
+  }
 
-    const key = keys.find((k) => table.has(k));
-    if (key) {
-      logOnce(`using your photo for "${key}"`);
-      return table.get(key);
+  // --- Did Teams have a photo for them? -------------------------------------
+
+  // Called with what Teams actually answered for someone not in PHOTOS.
+  function report(who, status, type, size) {
+    const missing = status !== 200 || size === 0 || !/^image\//i.test(type || '');
+
+    if (LOG === 'all') {
+      sayOnce('all:' + who.id,
+        `${missing ? 'NO PHOTO ' : 'has photo'}  ${who.name || '?'}  ` +
+        `[HTTP ${status}, ${type || 'no type'}, ${size} bytes]  key: '${who.id}'`);
+    } else if (LOG === 'missing' && missing) {
+      const words = who.name.replace(/\(.*?\)/g, '').trim().split(/\s+/);
+      const initials = ((words[0] || '?')[0] + (words.length > 1 ? words.at(-1)[0] : '')).toUpperCase();
+      sayOnce('miss:' + who.id,
+        `no photo: ${who.name || who.id}\n` +
+        `    '${who.id}': placeholder('${initials}', '#3f7d44'),  // ${who.name}`);
     }
-    logOnce(`no photo for: ${keys.map((k) => `"${k}"`).join(' or ')}`);
-    return null;
   }
 
   // --- data: URL -> Blob (no network request, so Teams' CSP doesn't block it)
@@ -107,8 +132,8 @@
 
   const nativeFetch = window.fetch;
   window.fetch = function (input, init) {
-    const url = input instanceof Request ? input.url : String(input);
-    const photo = photoFor(url);
+    const who = whoIs(input instanceof Request ? input.url : String(input));
+    const photo = photoFor(who);
     if (photo) {
       const blob = toBlob(photo);
       return Promise.resolve(new Response(blob, {
@@ -116,7 +141,14 @@
         headers: { 'Content-Type': blob.type, 'Content-Length': String(blob.size) },
       }));
     }
-    return nativeFetch.apply(this, arguments);
+
+    const pending = nativeFetch.apply(this, arguments);
+    if (who && LOG !== 'off') {
+      pending.then((res) => res.clone().blob().then((b) =>
+        report(who, res.status, res.headers.get('content-type'), b.size)
+      )).catch(() => report(who, 0, '', 0));
+    }
+    return pending;
   };
 
   // --- Hook 2: XMLHttpRequest ------------------------------------------------
@@ -127,15 +159,27 @@
 
   XHR.open = function (method, url) {
     this._avatarUrl = String(url);
+    this._avatarWho = whoIs(this._avatarUrl);
     return nativeOpen.apply(this, arguments);
   };
 
   XHR.send = function () {
-    const photo = photoFor(this._avatarUrl);
-    const binary = this.responseType === 'blob' || this.responseType === 'arraybuffer';
-    if (!photo || !binary) return nativeSend.apply(this, arguments);
-
     const xhr = this;
+    const who = xhr._avatarWho;
+    const photo = photoFor(who);
+    const binary = xhr.responseType === 'blob' || xhr.responseType === 'arraybuffer';
+
+    if (!photo || !binary) {
+      if (who && LOG !== 'off') {
+        xhr.addEventListener('loadend', () => {
+          const r = xhr.response;
+          const size = !r ? 0 : r.size ?? r.byteLength ?? r.length ?? 0;
+          report(who, xhr.status, xhr.getResponseHeader('content-type'), size);
+        }, { once: true });
+      }
+      return nativeSend.apply(this, arguments);
+    }
+
     const blob = toBlob(photo);
     const fake = (name, value) =>
       Object.defineProperty(xhr, name, { configurable: true, get: () => value });
@@ -159,10 +203,16 @@
   // --- Hook 3: <img src="..."> -----------------------------------------------
 
   function fixImg(img) {
-    const photo = photoFor(img.src);
-    if (!photo) return;
-    img.removeAttribute('srcset');
-    img.src = photo;
+    const who = whoIs(img.src);
+    if (!who) return;
+    const photo = photoFor(who);
+    if (photo) {
+      img.removeAttribute('srcset');
+      img.src = photo;
+    } else if (LOG !== 'off') {
+      img.addEventListener('load', () => report(who, 200, 'image/', img.naturalWidth), { once: true });
+      img.addEventListener('error', () => report(who, 0, '', 0), { once: true });
+    }
   }
 
   new MutationObserver((records) => {
@@ -183,6 +233,5 @@
 
   document.querySelectorAll('img[src]').forEach(fixImg);
 
-  if (DEBUG) console.log('%c[avatars]', 'color:#b4472e;font-weight:bold',
-    `running, ${table.size} photo(s) configured`);
+  if (LOG !== 'off') say(`running, ${table.size} photo(s) configured, logging: ${LOG}`);
 })();

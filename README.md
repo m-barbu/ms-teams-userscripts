@@ -9,27 +9,6 @@ in Firefox. It does nothing to the Teams desktop app.
 
 ---
 
-## How it works
-
-Every time Teams shows someone's face, it asks Microsoft's server something like:
-
-> "Hey, send me the picture for **jane.doe@contoso.com**."
-
-The script stands in the middle. When it hears that question, it looks in
-your list. If Jane is on the list, it answers first with your picture, and
-the question never goes to the server. If she's not on the list, the question
-goes through as usual.
-
-Teams asks for pictures three different ways, so the script listens in three places:
-
-| Where              | What it is                                           |
-| ------------------ | ---------------------------------------------------- |
-| `fetch()`          | The modern way web pages download things             |
-| `XMLHttpRequest`   | The older way, still used in some places             |
-| `<img src="...">`  | Plain images on the page, which the script swaps out |
-
----
-
 ## Setup (about 10 minutes)
 
 ### 1. Install a userscript manager
@@ -52,22 +31,26 @@ with initials. Open the browser console with **Cmd + Option + K**. You
 should see:
 
 ```
-[avatars] running, 2 photo(s) configured
+[avatars] running, 2 photo(s) configured, logging: missing
 ```
 
-### 4. Find out what Teams calls each person
+### 4. Find the people with no picture
 
 Leave the console open and click around Teams: chats, people's profiles,
-the member list of a group. The script prints a line for everyone whose
-picture Teams asks for:
+the member list of a group. Each time Teams asks for a picture, the script
+looks at the answer. If Teams had nothing (no picture), it prints:
 
 ```
-[avatars] no photo for: "a1b2c3d4-...-9f00" or "jane doe"
+[avatars] no photo: Jane Doe (12345)
+    'a1b2c3d4-0000-1111-2222-333344445555': placeholder('JD', '#3f7d44'),  // Jane Doe (12345)
 ```
 
-Any of the names in quotes will work as a key. A display name like
-`"jane doe"` is easiest to read. The long ID (a GUID) never changes, even if
-the person is renamed or two people share a name.
+The second line is ready to copy into `PHOTOS`. The long code is the person's
+ID. It never changes, even if they get renamed or someone else has the same
+name. People who already have a real photo aren't printed.
+
+Want to see everything, including people who do have a photo? Set
+`const LOG = 'all';`.
 
 ### 5. Turn a photo into text
 
@@ -88,11 +71,13 @@ Open the script in your add-on and edit `PHOTOS` near the top:
 
 ```js
 const PHOTOS = {
-  'Jane Doe':             'data:image/jpeg;base64,/9j/4AAQSk...',  // ← paste here
-  'john.smith@contoso.com': 'data:image/jpeg;base64,/9j/4AAQSk...',
-  'a1b2c3d4-0000-1111-2222-333344445555': 'data:image/jpeg;base64,...',
+  'a1b2c3d4-0000-1111-2222-333344445555': 'data:image/jpeg;base64,/9j/4AAQSk...',  // ← paste here
+  'Jane Doe (12345)': 'data:image/jpeg;base64,/9j/4AAQSk...',
 };
 ```
+
+- Use the ID or the display name from the console. **Emails don't work**:
+  Teams never puts the email in a picture request, so the script never sees it.
 
 - Upper/lower case and extra spaces don't matter.
 - Every line ends with a comma.
@@ -100,7 +85,7 @@ const PHOTOS = {
 
 ### 7. Turn off the chatter
 
-Set `const DEBUG = false;`, save, and reload Teams.
+Set `const LOG = 'off';`, save, and reload Teams.
 
 ---
 
@@ -110,11 +95,10 @@ Set `const DEBUG = false;`, save, and reload Teams.
 Make sure the add-on is turned on and the script is enabled. Then reload the
 Teams tab completely (Cmd + Shift + R).
 
-**I see "no photo for" lines but my picture still doesn't appear.**
-Copy one of the quoted names from that exact line into `PHOTOS`. Teams
-sometimes uses a different name in different places, like an email in
-one spot and an ID in another. You can add the same picture under more than
-one key.
+**My picture doesn't appear.**
+Check that the key is the ID copied from the console, not an email.
+Set `const LOG = 'all';` and find the person's line. It shows the exact ID
+Teams asks for.
 
 **Some places show my picture, others still show initials.**
 Teams caches pictures. Reload the tab. If a spot still doesn't change, Teams
@@ -124,3 +108,28 @@ to find out whether a request even happened there.
 **The script is huge now.**
 That's the photos. Every picture is several KB of text. The `-Z 128` in the
 Terminal command keeps them small. Use `-Z 64` for even smaller ones.
+
+---
+
+## How it works
+
+Every time Teams shows someone's face, it asks Microsoft's server something like:
+
+> "Hey, send me the picture for person **a1b2c3d4-…** (Jane Doe)."
+
+The script stands in the middle. When it hears that question, it looks in
+your list. If Jane is on the list, it answers first with your picture, and
+the question never goes to the server. If she's not on the list, the question
+goes through as usual.
+
+Teams asks for pictures three different ways, so the script listens in three places:
+
+| Where              | What it is                                           |
+| ------------------ | ---------------------------------------------------- |
+| `fetch()`          | The modern way web pages download things             |
+| `XMLHttpRequest`   | The older way, still used in some places             |
+| `<img src="...">`  | Plain images on the page, which the script swaps out |
+
+For people who aren't on your list, the script also peeks at the server's
+answer. If the server says "I've got nothing for this person", the script
+prints their name and ID in the console.
