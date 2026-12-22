@@ -6,8 +6,12 @@ circle with their initials. This script lets you choose a picture for them.
 Only you see it. The picture lives in your own browser, and nothing changes
 in Teams for anyone else.
 
-It works with Teams in Firefox (`teams.microsoft.com` or
-`teams.cloud.microsoft`). It doesn't change the Teams desktop app.
+It works with Teams on the web (`teams.microsoft.com` or
+`teams.cloud.microsoft`) in Firefox, Microsoft Edge and Google Chrome. It
+doesn't change the Teams desktop app.
+
+Most steps are the same in every browser. When they're different, the step
+says so.
 
 ---
 
@@ -16,11 +20,26 @@ It works with Teams in Firefox (`teams.microsoft.com` or
 ### 1. Install a userscript manager
 
 A *userscript* is a small program that runs on a website while you use it.
-To run one, you need a browser add-on called a *userscript manager*. Install
-one of these in Firefox:
+To run one, you need a browser add-on called a *userscript manager*.
+Install **Tampermonkey**. It works in all three browsers:
 
-- [Violentmonkey](https://addons.mozilla.org/firefox/addon/violentmonkey/)
-- [Tampermonkey](https://addons.mozilla.org/firefox/addon/tampermonkey/)
+- **Firefox:** [Tampermonkey for Firefox](https://addons.mozilla.org/firefox/addon/tampermonkey/).
+  [Violentmonkey](https://addons.mozilla.org/firefox/addon/violentmonkey/)
+  works too, if you prefer it.
+- **Edge:** [Tampermonkey for Edge](https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd).
+- **Chrome:** [Tampermonkey for Chrome](https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo).
+
+**Edge and Chrome only: two extra things.**
+
+- **Let it run scripts.** These browsers block userscripts until you say
+  yes. Type `edge://extensions` (Edge) or `chrome://extensions` (Chrome)
+  into the address bar and press Enter. Click **Details** under
+  Tampermonkey and switch on **Allow User Scripts**. If there's no such
+  switch, turn on **Developer mode** on the extensions page instead. Without
+  this, Tampermonkey installs fine but runs nothing.
+- **Pin the icon.** New add-ons hide behind the puzzle-piece button in the
+  toolbar. Click it, then the pin next to Tampermonkey, so its icon stays
+  visible.
 
 ### 2. Add the script
 
@@ -30,8 +49,13 @@ one of these in Firefox:
 
 ### 3. Check that it runs
 
-Open Teams. Then open the browser's *console* with **Cmd + Option + K**. The
-console is a panel where websites and scripts print messages. You should see:
+Open Teams. Then open the browser's *console*. The console is a panel where
+websites and scripts print messages. The keys to open it are:
+
+- **Firefox:** Cmd + Option + K
+- **Edge or Chrome:** Cmd + Option + J
+
+You should see:
 
 ```
 [avatars] running, 2 photo(s) configured
@@ -115,7 +139,16 @@ save, and reload Teams. To add more people later, set it back to `true`.
 
 **Nothing appears in the console.**
 Check that the add-on and the script are both switched on, and that `LOG` is
-`true`. Then reload Teams fully with **Cmd + Shift + R**.
+`true`. Then reload Teams fully with **Cmd + Shift + R**. In Edge or Chrome,
+also check the **Allow User Scripts** switch from step 1.
+
+**Edge or Chrome won't install the add-on, or the switch is greyed out.**
+Work laptops are often set up by the company's IT team, and they can block
+add-ons. To see if that's the case, type `edge://policy` or
+`chrome://policy` into the address bar. A *policy* is a rule IT has set for
+your browser. Rules with `Extension` in their name are about add-ons. If one
+blocks Tampermonkey, the script can't run in that browser. Ask IT, or use
+another browser they allow.
 
 **My picture doesn't show up.**
 Check that the left side is the ID from the console, not an email. If the
@@ -142,7 +175,8 @@ That's the photos: each one is a few thousand characters of text. Use
 - Only paste lines that the script itself printed. Never paste code someone
   sends you into the script.
 - Keep your add-on's cloud sync turned off. Otherwise your colleagues' IDs and
-  the photos you chose get copied to your personal Dropbox or Google Drive.
+  the photos you chose get copied to your personal Dropbox, Google Drive or
+  browser account.
 - The script never sends anything anywhere, and it only changes when you
   edit it.
 

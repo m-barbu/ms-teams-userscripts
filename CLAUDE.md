@@ -5,7 +5,9 @@
 - People who aren't JavaScript developers. Write `README.md` for a curious
   13-year-old (ELI13): short sentences, plain words, and explain any term
   (console, data URL, ID) the first time it appears.
-- The script runs on a corporate macOS laptop, in Firefox, inside Teams.
+- The script runs on a corporate macOS laptop, inside Teams, in Firefox,
+  Edge or Chrome. Edge and Chrome need Tampermonkey with "Allow User
+  Scripts" (or Developer mode) switched on.
 
 ## Code style
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Teams Local Avatars
 // @namespace    local.teams.avatars
-// @version      1.4.0
+// @version      1.4.1
 // @description  Give Teams contacts a profile picture of your choosing, shown only in your browser.
 // @match        https://teams.microsoft.com/*
 // @match        https://teams.cloud.microsoft/*
@@ -25,8 +25,8 @@
     'John Smith': placeholder('JS', '#2e6fb4'),
   };
 
-  // true:  print each person Teams shows in the console (open it with
-  //        Cmd+Option+K), with a line ready to paste into PHOTOS.
+  // true:  print each person Teams shows in the console (README step 3
+  //        shows how to open it), with a line ready to paste into PHOTOS.
   // false: print nothing. Switch to this once your list is done.
   const LOG = true;
 
