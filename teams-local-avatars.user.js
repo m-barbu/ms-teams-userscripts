@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Teams Local Avatars
 // @namespace    local.teams.avatars
-// @version      1.2.0
+// @version      1.2.1
 // @description  Give Teams contacts a profile picture of your choosing, shown only in your browser.
 // @match        https://teams.microsoft.com/*
 // @match        https://teams.cloud.microsoft/*
@@ -42,11 +42,10 @@
       '<text x="48" y="60" font-size="36" font-family="Helvetica" fill="#fff" ' +
       `text-anchor="middle">${xml(initials)}</text></svg>`;
     // Not btoa(): it throws on letters like Ș or Ö and would stop the script.
-    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+    const url = 'data:image/svg+xml,' + encodeURIComponent(svg);
+    (placeholder.made ||= new Set()).add(url);
+    return url;
   }
-
-  const norm = (s) => String(s).trim().toLowerCase().replace(/\s+/g, ' ');
-  const table = new Map(Object.entries(PHOTOS).map(([k, v]) => [norm(k), v]));
 
   // Strip line breaks and other control characters from text that came from
   // the network before it goes into a console line meant to be pasted as code.
@@ -55,6 +54,19 @@
   const say = (...a) => console.log('%c[avatars]', 'color:#b4472e;font-weight:bold', ...a);
   const said = new Set();
   const sayOnce = (id, ...a) => { if (!said.has(id)) { said.add(id); say(...a); } };
+
+  // Accept plain pictures only, plus the SVGs placeholder() builds. Any other
+  // SVG (or HTML) can hold a script, which would run as Teams, with your
+  // login, if that picture were ever opened in a tab of its own.
+  const RASTER = /^data:image\/(png|jpeg|gif|webp|avif)[;,]/i;
+  const safePhoto = (v) => typeof v === 'string' && (RASTER.test(v) || !!placeholder.made?.has(v));
+
+  const norm = (s) => String(s).trim().toLowerCase().replace(/\s+/g, ' ');
+  const table = new Map();
+  for (const [k, v] of Object.entries(PHOTOS)) {
+    if (safePhoto(v)) table.set(norm(k), v);
+    else say(`skipped ${JSON.stringify(k)}: use a PNG, JPEG, GIF or WebP data: URL (see README)`);
+  }
 
   // --- Who is this request for? ---------------------------------------------
 

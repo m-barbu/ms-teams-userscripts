@@ -101,6 +101,11 @@ Check that the key is the ID copied from the console, not an email.
 Set `const LOG = 'all';` and find the person's line. It shows the exact ID
 Teams asks for.
 
+**The console says `skipped "…": use a PNG, JPEG, GIF or WebP data: URL`.**
+That picture isn't a plain image. SVG files can hide code, so the script
+refuses them. Make the data URL with the Terminal command in step 5, which
+always produces a JPEG.
+
 **Some places show my picture, others still show initials.**
 Teams caches pictures. Reload the tab. If a spot still doesn't change, Teams
 might draw that avatar in a way the script can't see yet. Check the console
