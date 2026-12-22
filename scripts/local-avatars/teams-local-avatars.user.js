@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Teams Local Avatars
 // @namespace    local.teams.avatars
-// @version      1.4.1
+// @version      1.4.2
 // @description  Give Teams contacts a profile picture of your choosing, shown only in your browser.
 // @match        https://teams.microsoft.com/*
 // @match        https://teams.cloud.microsoft/*
@@ -18,14 +18,15 @@
 
   // Who gets which picture.
   //   Left:  the person's ID or display name, copied from the console.
-  //   Right: a picture made with the Terminal command in README step 5,
-  //          or placeholder('AB', '#color') for coloured initials.
+  //   Right: a picture made with the Terminal command in this script's
+  //          README ("Turn a photo into text"), or
+  //          placeholder('AB', '#color') for coloured initials.
   const PHOTOS = {
     'Jane Doe':   placeholder('JD', '#b4472e'),
     'John Smith': placeholder('JS', '#2e6fb4'),
   };
 
-  // true:  print each person Teams shows in the console (README step 3
+  // true:  print each person Teams shows in the console (the main README
   //        shows how to open it), with a line ready to paste into PHOTOS.
   // false: print nothing. Switch to this once your list is done.
   const LOG = true;
