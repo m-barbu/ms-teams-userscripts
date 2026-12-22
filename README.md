@@ -1,11 +1,13 @@
 # Teams Local Avatars
 
-Some people in Teams have no profile picture, just grey circles with initials.
-This script lets **you** pick a picture for them. Only your browser shows
-it. Nobody else sees it, and nothing in Teams changes.
+In Teams, people who never uploaded a profile picture show up as a grey
+circle with their initials. This script lets you choose a picture for them.
 
-Works with Teams on the web (`teams.microsoft.com` / `teams.cloud.microsoft`)
-in Firefox. It does nothing to the Teams desktop app.
+Only you see it. The picture lives in your own browser, and nothing changes
+in Teams for anyone else.
+
+It works with Teams in Firefox (`teams.microsoft.com` or
+`teams.cloud.microsoft`). It doesn't change the Teams desktop app.
 
 ---
 
@@ -13,143 +15,147 @@ in Firefox. It does nothing to the Teams desktop app.
 
 ### 1. Install a userscript manager
 
-A userscript manager is a browser add-on that runs small scripts on websites.
-Install one of these in Firefox:
+A *userscript* is a small program that runs on a website while you use it.
+To run one, you need a browser add-on called a *userscript manager*. Install
+one of these in Firefox:
 
 - [Violentmonkey](https://addons.mozilla.org/firefox/addon/violentmonkey/)
 - [Tampermonkey](https://addons.mozilla.org/firefox/addon/tampermonkey/)
 
 ### 2. Add the script
 
-Click the add-on's icon → **Create a new script** (or "+"). Delete whatever is
-already there, paste in all of `teams-local-avatars.user.js`, and save.
+1. Click the add-on's icon in the toolbar, then **Create a new script** (or **+**).
+2. Delete the text that's already there.
+3. Copy everything in `teams-local-avatars.user.js`, paste it in, and save.
 
-### 3. Check that it works
+### 3. Check that it runs
 
-Open Teams. The script comes with two test entries that use coloured squares
-with initials. Open the browser console with **Cmd + Option + K**. You
-should see:
+Open Teams. Then open the browser's *console* with **Cmd + Option + K**. The
+console is a panel where websites and scripts print messages. You should see:
 
 ```
 [avatars] running, 2 photo(s) configured, logging: missing
 ```
 
-### 4. Find the people with no picture
+The 2 are examples (Jane Doe and John Smith). You'll replace them later.
 
-Leave the console open and click around Teams: chats, people's profiles,
-the member list of a group. Each time Teams asks for a picture, the script
-looks at the answer. If Teams had nothing (no picture), it prints:
+### 4. Find people without a picture
+
+Keep the console open and click around Teams: chats, profiles, the member
+list of a group. Each time Teams loads someone's picture, the script checks
+whether they have one. If they don't, it prints:
 
 ```
 [avatars] no photo: Jane Doe (12345)
     "a1b2c3d4-0000-1111-2222-333344445555": placeholder("JD", '#3f7d44'),  // Jane Doe (12345)
 ```
 
-The second line is ready to copy into `PHOTOS`. The long code is the person's
-ID. It never changes, even if they get renamed or someone else has the same
-name. People who already have a real photo aren't printed.
+The long code is the person's *ID*: a label Teams gives each person. It
+stays the same even if they change their name. You'll copy the second line
+into the script in step 6. As it is, that line gives them a green square
+with their initials.
 
-Want to see everything, including people who do have a photo? Set
-`const LOG = 'all';`.
+People who already have a real picture aren't printed. To see everyone,
+change `const LOG = 'missing';` to `const LOG = 'all';`.
 
 ### 5. Turn a photo into text
 
-The script holds pictures as text (a "data URL") so it doesn't need to
-download anything. In **Terminal**, run this with your own file path:
+The script can't open files on your computer, so each picture has to be
+written out as text inside the script. That text is called a *data URL*.
+
+Open **Terminal**, change `~/Desktop/jane.png` to your photo, and run:
 
 ```sh
 f="$(mktemp -t avatar)" && sips -s format jpeg -Z 128 ~/Desktop/jane.png --out "$f" >/dev/null \
   && printf 'data:image/jpeg;base64,%s' "$(base64 -i "$f" | tr -d '\n')" | pbcopy; rm -f "$f"
 ```
 
-It shrinks the photo to 128 px (small and fast), converts it to text, and
-**copies it to your clipboard**. Nothing gets printed; that's normal. The
-temporary file goes in your private temp folder and is deleted right away.
+This shrinks the photo to 128 pixels, turns it into text, and copies that
+text to your clipboard. It doesn't print anything, and that's normal.
 
-### 6. Add it to the list
+### 6. Add people to the list
 
-Open the script in your add-on and edit `PHOTOS` near the top:
+Open the script in the add-on (click its icon, then the script's name).
+Near the top is the `PHOTOS` list. Each line is one person:
 
 ```js
 const PHOTOS = {
-  'a1b2c3d4-0000-1111-2222-333344445555': 'data:image/jpeg;base64,/9j/4AAQSk...',  // ← paste here
-  'Jane Doe (12345)': 'data:image/jpeg;base64,/9j/4AAQSk...',
+  'a1b2c3d4-0000-1111-2222-333344445555': 'data:image/jpeg;base64,/9j/4AAQSk...',
+  'Jane Doe (12345)': placeholder('JD', '#3f7d44'),
 };
 ```
 
-- Use the ID or the display name from the console. **Emails don't work**:
-  Teams never puts the email in a picture request, so the script never sees it.
-
-- Upper/lower case and extra spaces don't matter.
+- **Left side:** the ID from the console (best), or the person's name.
+  Emails don't work, because Teams never uses them to fetch pictures.
+- **Right side:** paste the text from step 5 between the quotes. Or use
+  `placeholder('JD', '#3f7d44')` for coloured initials. `#3f7d44` is a colour
+  code; search the web for "color picker" to find others.
+- Capital letters and extra spaces in names don't matter.
+- Single `'` and double `"` quotes both work.
 - Every line ends with a comma.
-- Delete the two `placeholder(...)` test lines when you're done.
+- Delete the Jane Doe and John Smith examples.
 
-### 7. Turn off the chatter
+Save, then reload Teams.
 
-Set `const LOG = 'off';`, save, and reload Teams.
+### 7. Turn off the messages
+
+When you're done, change `const LOG = 'missing';` to `const LOG = 'off';`,
+save, and reload Teams.
 
 ---
 
-## Troubleshooting
+## If something goes wrong
 
-**Nothing shows up in the console.**
-Make sure the add-on is turned on and the script is enabled. Then reload the
-Teams tab completely (Cmd + Shift + R).
+**Nothing appears in the console.**
+Check that the add-on and the script are both switched on. Then reload Teams
+fully with **Cmd + Shift + R**.
 
-**My picture doesn't appear.**
-Check that the key is the ID copied from the console, not an email.
-Set `const LOG = 'all';` and find the person's line. It shows the exact ID
-Teams asks for.
+**My picture doesn't show up.**
+Check that the left side is the ID from the console, not an email. Set `LOG`
+to `'all'` and find the person's line: it shows the exact ID Teams uses.
 
-**The console says `skipped "…": use a PNG, JPEG, GIF or WebP data: URL`.**
-That picture isn't a plain image. SVG files can hide code, so the script
-refuses them. Make the data URL with the Terminal command in step 5, which
-always produces a JPEG.
+**The console says `skipped "…": use a PNG, JPEG, GIF or WebP picture`.**
+That entry isn't a normal photo. SVG files, for example, can hide code, so
+the script won't use them. Make the text with the command in step 5 instead.
 
 **Some places show my picture, others still show initials.**
-Teams caches pictures. Reload the tab. If a spot still doesn't change, Teams
-might draw that avatar in a way the script can't see yet. Check the console
-to find out whether a request even happened there.
+Teams keeps copies of pictures it already loaded. Reload the page. If a spot
+still doesn't change, Teams draws that picture in a way the script can't see.
 
-**The script is huge now.**
-That's the photos. Every picture is several KB of text. The `-Z 128` in the
-Terminal command keeps them small. Use `-Z 64` for even smaller ones.
+**The script got really long.**
+That's the photos: each one is a few thousand characters of text. Use
+`-Z 64` instead of `-Z 128` in step 5 to make them smaller.
 
 ---
 
-## Safety notes (work laptops)
+## Staying safe
 
-- **Only paste lines the script printed.** It only reads picture requests that
-  go to Microsoft's own servers, and it escapes everything it prints. Even so,
-  if a printed line looks odd (very long, or containing brackets or code), skip it.
-- **Keep your userscript manager's cloud sync off** for this script. With sync
-  on, your colleagues' IDs and the photos you picked get copied to a personal
-  Dropbox, Google Drive and so on.
-- The script sends nothing anywhere and asks for no special permissions
-  (`@grant none`). It has no auto-update URL, so it only changes when you
-  edit it. Check your company's rules on browser add-ons before you install one.
+- Only paste lines that the script itself printed. Never paste code someone
+  sends you into the script.
+- Keep your add-on's cloud sync turned off. Otherwise your colleagues' IDs and
+  the photos you chose get copied to your personal Dropbox or Google Drive.
+- The script never sends anything anywhere, and it only changes when you
+  edit it.
 
 ---
 
 ## How it works
 
-Every time Teams shows someone's face, it asks Microsoft's server something like:
+To show someone's face, Teams asks Microsoft's servers something like:
 
-> "Hey, send me the picture for person **a1b2c3d4-…** (Jane Doe)."
+> "Send me the picture for person **a1b2c3d4-…** (Jane Doe)."
 
-The script stands in the middle. When it hears that question, it looks in
-your list. If Jane is on the list, it answers first with your picture, and
-the question never goes to the server. If she's not on the list, the question
-goes through as usual.
+The script listens for that question. If Jane is on your list, it answers
+straight away with your picture, and the question never reaches Microsoft.
+If she isn't, the question goes through as usual. The script then looks at
+the answer, and if there was no picture, it prints her name and ID in the
+console.
 
-Teams asks for pictures three different ways, so the script listens in three places:
+Teams asks for pictures in three different ways, so the script listens in
+three places:
 
-| Where              | What it is                                           |
-| ------------------ | ---------------------------------------------------- |
-| `fetch()`          | The modern way web pages download things             |
-| `XMLHttpRequest`   | The older way, still used in some places             |
-| `<img src="...">`  | Plain images on the page, which the script swaps out |
-
-For people who aren't on your list, the script also peeks at the server's
-answer. If the server says "I've got nothing for this person", the script
-prints their name and ID in the console.
+| Where            | What it is                                            |
+| ---------------- | ----------------------------------------------------- |
+| `fetch()`        | the usual way websites download things                |
+| `XMLHttpRequest` | an older way, still used in some places               |
+| `<img>`          | pictures already on the page, which it swaps directly |

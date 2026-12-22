@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Teams Local Avatars
 // @namespace    local.teams.avatars
-// @version      1.2.1
+// @version      1.3.0
 // @description  Give Teams contacts a profile picture of your choosing, shown only in your browser.
 // @match        https://teams.microsoft.com/*
 // @match        https://teams.cloud.microsoft/*
@@ -13,255 +13,324 @@
   'use strict';
 
   // ===========================================================================
-  // 1. YOUR PHOTOS
-  //    Key:   the person's ID (best) or display name -- copy it from the console.
-  //           Emails don't work: Teams doesn't put them in picture requests.
-  //    Value: a data: URL of the picture -- see README.md for how to make one,
-  //           or use placeholder('AB', '#color') to test with coloured initials.
+  //  SETTINGS: the only part you need to change
   // ===========================================================================
+
+  // Who gets which picture.
+  //   Left:  the person's ID or display name, copied from the console.
+  //   Right: a picture made with the Terminal command in README step 5,
+  //          or placeholder('AB', '#color') for coloured initials.
   const PHOTOS = {
-    'jane.doe@contoso.com': placeholder('JD', '#b4472e'),
-    'John Smith':           placeholder('JS', '#2e6fb4'),
+    'Jane Doe':   placeholder('JD', '#b4472e'),
+    'John Smith': placeholder('JS', '#2e6fb4'),
   };
 
-  // ===========================================================================
-  // 2. What to print in the console (Cmd+Option+K):
-  //    'missing' -- people who have no Teams photo, with a line ready to paste
-  //    'all'     -- every avatar request, with what Teams answered
-  //    'off'     -- nothing
-  // ===========================================================================
+  // What to print in the console (open it with Cmd+Option+K):
+  //   'missing'  people with no Teams photo, each with a line ready to paste
+  //   'all'      every picture Teams asks for
+  //   'off'      nothing
   const LOG = 'missing';
 
-  // ---------------------------------------------------------------------------
+  // ===========================================================================
+  //  HOW IT WORKS: nothing below needs changing
+  // ===========================================================================
+
+  function start() {
+    const photos = loadPhotos(PHOTOS);
+    hookFetch(photos);
+    hookXhr(photos);
+    hookImages(photos);
+    if (LOG !== 'off') {
+      say(`running, ${photos.size} photo(s) configured, logging: ${LOG}`);
+    }
+  }
+
+  // --- 1. Your photo list ----------------------------------------------------
 
   function placeholder(initials, color) {
+    return { initials, color };
+  }
+
+  function drawPlaceholder({ initials, color }) {
     const xml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">' +
       `<rect width="96" height="96" fill="${xml(color)}"/>` +
       '<text x="48" y="60" font-size="36" font-family="Helvetica" fill="#fff" ' +
       `text-anchor="middle">${xml(initials)}</text></svg>`;
-    // Not btoa(): it throws on letters like Ș or Ö and would stop the script.
-    const url = 'data:image/svg+xml,' + encodeURIComponent(svg);
-    (placeholder.made ||= new Set()).add(url);
-    return url;
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
   }
 
-  // Strip line breaks and other control characters from text that came from
-  // the network before it goes into a console line meant to be pasted as code.
-  const clean = (s) => String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
+  // SVG files can contain code, so only plain picture types are accepted.
+  const PICTURE = /^data:image\/(png|jpeg|gif|webp|avif)[;,]/i;
 
-  const say = (...a) => console.log('%c[avatars]', 'color:#b4472e;font-weight:bold', ...a);
-  const said = new Set();
-  const sayOnce = (id, ...a) => { if (!said.has(id)) { said.add(id); say(...a); } };
-
-  // Accept plain pictures only, plus the SVGs placeholder() builds. Any other
-  // SVG (or HTML) can hold a script, which would run as Teams, with your
-  // login, if that picture were ever opened in a tab of its own.
-  const RASTER = /^data:image\/(png|jpeg|gif|webp|avif)[;,]/i;
-  const safePhoto = (v) => typeof v === 'string' && (RASTER.test(v) || !!placeholder.made?.has(v));
-
-  const norm = (s) => String(s).trim().toLowerCase().replace(/\s+/g, ' ');
-  const table = new Map();
-  for (const [k, v] of Object.entries(PHOTOS)) {
-    if (safePhoto(v)) table.set(norm(k), v);
-    else say(`skipped ${JSON.stringify(k)}: use a PNG, JPEG, GIF or WebP data: URL (see README)`);
+  // Turns PHOTOS into a table: simplified key -> { url, blob }.
+  function loadPhotos(list) {
+    const table = new Map();
+    for (const [key, value] of Object.entries(list)) {
+      try {
+        const url = value && typeof value === 'object' ? drawPlaceholder(value)
+                  : PICTURE.test(value) ? value
+                  : null;
+        if (!url) {
+          throw new Error();
+        }
+        table.set(simplify(key), { url, blob: dataUrlToBlob(url) });
+      } catch {
+        say(`skipped ${JSON.stringify(key)}: use a PNG, JPEG, GIF or WebP picture (see README)`);
+      }
+    }
+    return table;
   }
 
-  // --- Who is this request for? ---------------------------------------------
+  function lookup(photos, who) {
+    const key = who && who.keys.find((k) => photos.has(k));
+    if (!key) {
+      return null;
+    }
+    if (LOG === 'all') {
+      sayOnce('hit:' + key, `replaced: ${who.name || key}`);
+    }
+    return photos.get(key);
+  }
 
-  // Avatar URLs look like:
-  //   /api/mt/part/<region>/beta/users/<you>/profilepicturev2/8:orgid:<their-guid>?displayName=Jane%20Doe&size=HR64x64
-  //   graph.microsoft.com/v1.0/users/<id>/photo/$value
-  const AVATAR_PATH = /profilepicture|\/photos?(\/|$)/i;
+  // --- 2. Is this a request for someone's picture? ---------------------------
+
+  // Teams asks for pictures at addresses like:
+  //   https://teams.microsoft.com/api/mt/.../users/<you>/profilepicturev2/8:orgid:<their-id>?displayName=Jane%20Doe
+  //   https://graph.microsoft.com/v1.0/users/<their-id>/photo/$value
+  const MICROSOFT = /(^|\.)(microsoft\.com|cloud\.microsoft|skype\.com|office\.com|office\.net)$/i;
+  const PICTURE_PATH = /profilepicture|\/photos?(\/|$)/i;
   const ID_PARAMS = ['upn', 'userid', 'objectid', 'mri', 'user', 'id'];
   const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const EMAIL = /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/;
-  const stripPrefix = (s) => s.replace(/^\d+:orgid:/i, '');
-  const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 
-  // Only Microsoft's own servers send avatars. Images from anywhere else (a
-  // picture or card someone posts in a chat, say) are ignored, so outsiders
-  // can't get their text into the console lines you copy from.
-  const TRUSTED_HOST = /(^|\.)(microsoft\.com|cloud\.microsoft|skype\.com|office\.com|office\.net)$/i;
-
-  // Returns { name, id, keys } or null if this isn't a person's avatar.
-  function whoIs(rawUrl) {
-    if (!rawUrl || /^(data|blob):/i.test(rawUrl)) return null;
-    let url;
-    try { url = new URL(rawUrl, location.href); } catch { return null; }
-    if (url.protocol !== 'https:' || !TRUSTED_HOST.test(url.hostname)) return null;
-    if (!AVATAR_PATH.test(url.pathname)) return null;
+  // Returns { id, name, keys } for a person's picture, otherwise null.
+  function whoIs(address) {
+    const url = parseUrl(address);
+    if (!url || url.protocol !== 'https:' || !MICROSOFT.test(url.hostname)) {
+      return null;
+    }
+    if (!PICTURE_PATH.test(url.pathname)) {
+      return null;
+    }
 
     let name = '';
     const ids = [];
     for (const [param, value] of url.searchParams) {
       const p = param.toLowerCase();
-      if (p === 'displayname') name = value;
-      else if (ID_PARAMS.includes(p)) ids.push(stripPrefix(value));
+      if (p === 'displayname') {
+        name = value;
+      } else if (ID_PARAMS.includes(p)) {
+        ids.push(withoutPrefix(value));
+      }
     }
-    // The contact's ID comes after "profilepicturev2/" when present; the
-    // "/users/<id>/" segment before it is the signed-in account.
-    const afterPic = url.pathname.match(/\/(?:profilepicture\w*|photos?)\/([^/$][^/]*)/i);
-    const inUsers = url.pathname.match(/\/users\/([^/]+)\//i);
-    const pathId = afterPic ? afterPic[1] : inUsers && inUsers[1];
-    if (pathId) ids.push(stripPrefix(safeDecode(pathId)));
 
-    // Teams, channels and group chats aren't people -- skip them. Accept only
-    // IDs that are plainly a GUID or an email, never arbitrary text.
+    // Their ID comes after "profilepicturev2/"; the "/users/<id>/" before it is you.
+    const afterPicture = url.pathname.match(/\/(?:profilepicture\w*|photos?)\/([^/$][^/]*)/i);
+    const afterUsers = url.pathname.match(/\/users\/([^/]+)\//i);
+    const pathId = (afterPicture || afterUsers || [])[1];
+    if (pathId) {
+      ids.push(withoutPrefix(decode(pathId)));
+    }
+
+    // Group chats, teams and channels have other kinds of ID: skip them.
     const id = ids.find((x) => GUID.test(x) || EMAIL.test(x));
-    if (!id) return null;
-
-    return { name, id, keys: [id, ...ids, name].map(norm).filter(Boolean) };
+    if (!id) {
+      return null;
+    }
+    return { id, name, keys: [id, ...ids, name].map(simplify).filter(Boolean) };
   }
 
-  function photoFor(who) {
-    const key = who && who.keys.find((k) => table.has(k));
-    if (!key) return null;
-    if (LOG === 'all') sayOnce('hit:' + key, `replaced: ${who.name || key}`);
-    return table.get(key);
+  // --- 3. Console messages ---------------------------------------------------
+
+  const said = new Set();
+
+  function say(...words) {
+    console.log('%c[avatars]', 'color:#b4472e;font-weight:bold', ...words);
   }
 
-  // --- Did Teams have a photo for them? -------------------------------------
+  function sayOnce(tag, ...words) {
+    if (said.has(tag)) {
+      return;
+    }
+    said.add(tag);
+    say(...words);
+  }
 
-  // Called with what Teams actually answered for someone not in PHOTOS.
+  // Called with Teams' answer for someone who isn't in PHOTOS.
   function report(who, status, type, size) {
-    const missing = status !== 200 || size === 0 || !/^image\//i.test(type || '');
+    const hasPhoto = status === 200 && size > 0 && /^image\//i.test(type || '');
+    const name = tidy(who.name);
 
-    const name = clean(who.name);
     if (LOG === 'all') {
       sayOnce('all:' + who.id,
-        `${missing ? 'NO PHOTO ' : 'has photo'}  ${name || '?'}  ` +
-        `[HTTP ${status}, ${clean(type) || 'no type'}, ${size} bytes]  key: ${JSON.stringify(who.id)}`);
-    } else if (LOG === 'missing' && missing) {
-      const words = name.replace(/\(.*?\)/g, '').trim().split(/\s+/);
-      const letter = (w) => ((w || '').match(/[\p{L}\p{N}]/u) || [''])[0];
-      const initials = (letter(words[0]) + (words.length > 1 ? letter(words.at(-1)) : '')).toUpperCase() || '?';
-      // JSON.stringify quotes and escapes, so the pasted line stays plain data.
+        `${hasPhoto ? 'has photo' : 'NO PHOTO '}  ${name || '?'}  ` +
+        `[HTTP ${status}, ${tidy(type) || 'no type'}, ${size} bytes]  key: ${JSON.stringify(who.id)}`);
+    } else if (LOG === 'missing' && !hasPhoto) {
       sayOnce('miss:' + who.id,
         `no photo: ${name || who.id}\n` +
-        `    ${JSON.stringify(who.id)}: placeholder(${JSON.stringify(initials)}, '#3f7d44'),  // ${name}`);
+        `    ${JSON.stringify(who.id)}: placeholder(${JSON.stringify(initialsOf(name))}, '#3f7d44'),  // ${name}`);
     }
   }
 
-  // --- data: URL -> Blob (no network request, so Teams' CSP doesn't block it)
-
-  function toBlob(dataUrl) {
-    const comma = dataUrl.indexOf(',');
-    const meta = dataUrl.slice(0, comma);
-    const body = dataUrl.slice(comma + 1);
-    const type = (meta.match(/^data:([^;,]+)/) || [])[1] || 'image/png';
-
-    if (!/;base64/i.test(meta)) return new Blob([decodeURIComponent(body)], { type });
-    const bin = atob(body);
-    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-    return new Blob([bytes], { type });
+  function initialsOf(name) {
+    const words = name.replace(/\(.*?\)/g, '').trim().split(/\s+/);
+    const first = (word) => ((word || '').match(/[\p{L}\p{N}]/u) || [''])[0];
+    return (first(words[0]) + (words.length > 1 ? first(words.at(-1)) : '')).toUpperCase() || '?';
   }
 
-  // --- Hook 1: fetch() -------------------------------------------------------
+  // --- 4. Listening in: Teams loads pictures three ways ----------------------
 
-  const nativeFetch = window.fetch;
-  window.fetch = function (input, init) {
-    const who = whoIs(input instanceof Request ? input.url : String(input));
-    const photo = photoFor(who);
-    if (photo) {
-      const blob = toBlob(photo);
-      return Promise.resolve(new Response(blob, {
-        status: 200,
-        headers: { 'Content-Type': blob.type, 'Content-Length': String(blob.size) },
-      }));
-    }
+  // fetch(): the usual way pages download things.
+  function hookFetch(photos) {
+    const realFetch = window.fetch;
+    window.fetch = function (input) {
+      const who = whoIs(input instanceof Request ? input.url : String(input));
+      const photo = lookup(photos, who);
+      if (photo) {
+        return Promise.resolve(new Response(photo.blob, {
+          status: 200,
+          headers: { 'Content-Type': photo.blob.type, 'Content-Length': String(photo.blob.size) },
+        }));
+      }
 
-    const pending = nativeFetch.apply(this, arguments);
-    if (who && LOG !== 'off') {
-      pending.then((res) => res.clone().blob().then((b) =>
-        report(who, res.status, res.headers.get('content-type'), b.size)
-      )).catch(() => report(who, 0, '', 0));
-    }
-    return pending;
-  };
-
-  // --- Hook 2: XMLHttpRequest ------------------------------------------------
-
-  const XHR = XMLHttpRequest.prototype;
-  const nativeOpen = XHR.open;
-  const nativeSend = XHR.send;
-
-  XHR.open = function (method, url) {
-    this._avatarUrl = String(url);
-    this._avatarWho = whoIs(this._avatarUrl);
-    return nativeOpen.apply(this, arguments);
-  };
-
-  XHR.send = function () {
-    const xhr = this;
-    const who = xhr._avatarWho;
-    const photo = photoFor(who);
-    const binary = xhr.responseType === 'blob' || xhr.responseType === 'arraybuffer';
-
-    if (!photo || !binary) {
+      const answer = realFetch.apply(this, arguments);
       if (who && LOG !== 'off') {
-        xhr.addEventListener('loadend', () => {
-          const r = xhr.response;
-          const size = !r ? 0 : r.size ?? r.byteLength ?? r.length ?? 0;
-          report(who, xhr.status, xhr.getResponseHeader('content-type'), size);
+        answer
+          .then((res) => res.clone().blob().then((body) =>
+            report(who, res.status, res.headers.get('content-type'), body.size)))
+          .catch(() => report(who, 0, '', 0));
+      }
+      return answer;
+    };
+  }
+
+  // XMLHttpRequest: the older way, still used in places.
+  function hookXhr(photos) {
+    const proto = XMLHttpRequest.prototype;
+    const realOpen = proto.open;
+    const realSend = proto.send;
+
+    proto.open = function (method, url) {
+      this._avatarUrl = String(url);
+      this._avatarWho = whoIs(this._avatarUrl);
+      return realOpen.apply(this, arguments);
+    };
+
+    proto.send = function () {
+      const who = this._avatarWho;
+      const photo = lookup(photos, who);
+      const wantsFile = this.responseType === 'blob' || this.responseType === 'arraybuffer';
+      if (photo && wantsFile) {
+        return fakeXhrAnswer(this, photo.blob);
+      }
+
+      if (who && LOG !== 'off') {
+        this.addEventListener('loadend', () => {
+          const r = this.response;
+          const size = r ? r.size ?? r.byteLength ?? r.length ?? 0 : 0;
+          report(who, this.status, this.getResponseHeader('content-type'), size);
         }, { once: true });
       }
-      return nativeSend.apply(this, arguments);
-    }
+      return realSend.apply(this, arguments);
+    };
+  }
 
-    const blob = toBlob(photo);
-    const fake = (name, value) =>
-      Object.defineProperty(xhr, name, { configurable: true, get: () => value });
-
-    const respond = (body) => {
-      fake('readyState', 4);
-      fake('status', 200);
-      fake('statusText', 'OK');
-      fake('responseURL', xhr._avatarUrl);
-      fake('response', body);
-      // dispatchEvent also triggers xhr.onreadystatechange / onload / onloadend
+  // Makes an XMLHttpRequest look finished, with our picture as the answer.
+  function fakeXhrAnswer(xhr, blob) {
+    const finish = (body) => {
+      const fake = { readyState: 4, status: 200, statusText: 'OK', responseURL: xhr._avatarUrl, response: body };
+      for (const [prop, value] of Object.entries(fake)) {
+        Object.defineProperty(xhr, prop, { configurable: true, get: () => value });
+      }
+      // These also run xhr.onreadystatechange, xhr.onload and xhr.onloadend.
       for (const type of ['readystatechange', 'load', 'loadend']) {
         xhr.dispatchEvent(new ProgressEvent(type));
       }
     };
-
-    if (xhr.responseType === 'arraybuffer') blob.arrayBuffer().then(respond);
-    else setTimeout(() => respond(blob), 0);
-  };
-
-  // --- Hook 3: <img src="..."> -----------------------------------------------
-
-  function fixImg(img) {
-    const who = whoIs(img.src);
-    if (!who) return;
-    const photo = photoFor(who);
-    if (photo) {
-      img.removeAttribute('srcset');
-      img.src = photo;
-    } else if (LOG !== 'off') {
-      img.addEventListener('load', () => report(who, 200, 'image/', img.naturalWidth), { once: true });
-      img.addEventListener('error', () => report(who, 0, '', 0), { once: true });
+    if (xhr.responseType === 'arraybuffer') {
+      blob.arrayBuffer().then(finish);
+    } else {
+      setTimeout(() => finish(blob), 0);
     }
   }
 
-  new MutationObserver((records) => {
-    for (const r of records) {
-      if (r.type === 'attributes') { fixImg(r.target); continue; }
-      for (const node of r.addedNodes) {
-        if (node.nodeType !== Node.ELEMENT_NODE) continue;
-        if (node.tagName === 'IMG') fixImg(node);
-        else node.querySelectorAll('img[src]').forEach(fixImg);
+  // <img>: pictures on the page get swapped directly.
+  function hookImages(photos) {
+    const check = (img) => {
+      const who = whoIs(img.src);
+      if (!who) {
+        return;
       }
+      const photo = lookup(photos, who);
+      if (photo) {
+        img.removeAttribute('srcset');
+        img.src = photo.url;
+      } else if (LOG !== 'off') {
+        img.addEventListener('load', () => report(who, 200, 'image/', img.naturalWidth), { once: true });
+        img.addEventListener('error', () => report(who, 0, '', 0), { once: true });
+      }
+    };
+
+    new MutationObserver((changes) => {
+      for (const change of changes) {
+        if (change.type === 'attributes') {
+          check(change.target);
+          continue;
+        }
+        for (const node of change.addedNodes) {
+          if (node.nodeType !== Node.ELEMENT_NODE) {
+            continue;
+          }
+          if (node.tagName === 'IMG') {
+            check(node);
+          } else {
+            node.querySelectorAll('img[src]').forEach(check);
+          }
+        }
+      }
+    }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+
+    document.querySelectorAll('img[src]').forEach(check);
+  }
+
+  // --- 5. Small helpers ------------------------------------------------------
+
+  // "  Jane   DOE " -> "jane doe", so case and spacing don't matter.
+  function simplify(text) {
+    return String(text).trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  // "8:orgid:<id>" -> "<id>"
+  function withoutPrefix(id) {
+    return id.replace(/^\d+:orgid:/i, '');
+  }
+
+  // Removes line breaks and invisible characters from text Teams sent.
+  function tidy(text) {
+    return String(text || '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
+  }
+
+  function decode(text) {
+    try { return decodeURIComponent(text); } catch { return text; }
+  }
+
+  function parseUrl(address) {
+    try { return new URL(address, location.href); } catch { return null; }
+  }
+
+  // Turns a data: URL back into a file in memory, so nothing is downloaded.
+  function dataUrlToBlob(url) {
+    const comma = url.indexOf(',');
+    const meta = url.slice(0, comma);
+    const body = url.slice(comma + 1);
+    const type = meta.slice('data:'.length).split(';')[0] || 'image/png';
+    if (!/;base64/i.test(meta)) {
+      return new Blob([decodeURIComponent(body)], { type });
     }
-  }).observe(document, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ['src'],
-  });
+    return new Blob([Uint8Array.from(atob(body), (c) => c.charCodeAt(0))], { type });
+  }
 
-  document.querySelectorAll('img[src]').forEach(fixImg);
-
-  if (LOG !== 'off') say(`running, ${table.size} photo(s) configured, logging: ${LOG}`);
+  start();
 })();
