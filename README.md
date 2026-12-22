@@ -13,6 +13,10 @@ doesn't change the Teams desktop app.
 Most steps are the same in every browser. When they're different, the step
 says so.
 
+There are also two smaller scripts: one that stops you closing Teams by
+accident, and one that keeps your status Available. See
+[Two more scripts](#two-more-scripts).
+
 ---
 
 ## Setup (about 10 minutes)
@@ -167,6 +171,61 @@ still doesn't change, Teams draws that picture in a way the script can't see.
 **The script got really long.**
 That's the photos: each one is a few thousand characters of text. Use
 `-Z 64` instead of `-Z 128` in step 5 to make them smaller.
+
+---
+
+## Two more scripts
+
+These have nothing to do with pictures. You can use them without the
+pictures script, or alongside it. Install each one the same way as in step 2:
+create a new script, paste the file in, and save.
+
+Both are made for Teams installed as an *app*. That means Teams runs in its
+own window, without tabs or an address bar. To install it in Edge, open
+Teams, click the **⋯** menu, then **Apps** → **Install this site as an app**.
+
+### Don't close Teams by accident: `teams-confirm-close.user.js`
+
+Teams only sends you *notifications* (the pop-ups for new messages) while
+it's open. If you close its window, they stop. So don't close it. Hide it
+instead:
+
+- **Cmd + H** hides the window.
+- **Cmd + M** shrinks it into the Dock.
+
+Click the Teams icon in the Dock to bring it back.
+
+This script helps you remember. When you close the Teams window, the browser
+first asks **"Leave site?"**. Click **Cancel**, then press Cmd + H.
+
+- The question only appears once you've clicked or typed in Teams.
+- Reloading Teams asks too. If Teams reloads itself to update, it waits
+  until you answer.
+- It only asks in the app window. To make it ask in a normal browser tab
+  too, change `const APP_WINDOW_ONLY = true;` to `false`.
+
+**In Edge, also do this:** type `edge://settings/system` into the address
+bar. Under **"Never put these sites to sleep"**, add `teams.microsoft.com`
+and `teams.cloud.microsoft`. Otherwise Edge may pause a hidden Teams to save
+power, and the notifications stop.
+
+### Stay Available: `teams-keep-available.user.js`
+
+Teams changes your status to **Away** after 5 minutes without activity. This
+script moves a pretend mouse over Teams once a minute, so you stay
+**Available**.
+
+- A status you pick yourself, like Busy or Do not disturb, stays as it is.
+- **Check that it works:** hide Teams, use other apps for 10 minutes, then
+  look at your status in Teams on your phone.
+- **Still going Away?** Change `const PRETEND_IN_FRONT = false;` to `true`.
+  Then Teams always thinks its window is in front of you. The catch: Teams
+  may stop sending notifications, because it thinks you're already looking
+  at it.
+- **Want to see it working?** Change `const LOG = false;` to `true`. The
+  console (see step 3) then shows a line each time it moves the mouse.
+- To nudge more or less often, change `EVERY_SECONDS`. Keep it under 300
+  (5 minutes).
 
 ---
 

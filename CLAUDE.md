@@ -11,9 +11,10 @@
 
 ## Code style
 
-- One file, `teams-local-avatars.user.js`, pasted by hand into a userscript
-  manager. Keep it that way: no build step, no `@require`, no
-  `@updateURL`/`@downloadURL`, and keep `@grant none`.
+- Each script is one file, pasted by hand into a userscript manager:
+  `teams-local-avatars.user.js`, `teams-confirm-close.user.js` and
+  `teams-keep-available.user.js`. Keep it that way: no build step, no
+  `@require`, no `@updateURL`/`@downloadURL`, and keep `@grant none`.
 - Settings go at the top, under a banner. Everything below "HOW IT WORKS"
   should never need editing.
 - Split the code into numbered sections of small, well-named functions.
