@@ -69,12 +69,16 @@ written out as text inside the script. That text is called a *data URL*.
 Open **Terminal**, change `~/Desktop/jane.png` to your photo, and run:
 
 ```sh
-f="$(mktemp -t avatar)" && sips -s format jpeg -Z 128 ~/Desktop/jane.png --out "$f" >/dev/null \
-  && printf 'data:image/jpeg;base64,%s' "$(base64 -i "$f" | tr -d '\n')" | pbcopy; rm -f "$f"
+d="$(mktemp -d)" &&
+sips -s format jpeg -Z 128 ~/Desktop/jane.png --out "$d/avatar.jpg" >/dev/null &&
+printf 'data:image/jpeg;base64,%s' "$(base64 -i "$d/avatar.jpg" | tr -d '\n')" | pbcopy;
+rm -f "$d/avatar.jpg"; rmdir "$d"
 ```
 
-This shrinks the photo to 128 pixels, turns it into text, and copies that
-text to your clipboard. It doesn't print anything, and that's normal.
+Paste all four lines at once. This shrinks the photo to 128 pixels, turns it
+into text, and copies that text to your clipboard. It doesn't print
+anything, and that's normal. If something goes wrong (for example, the photo
+isn't where you said), it stops and shows an error instead.
 
 ### 6. Add people to the list
 
