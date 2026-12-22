@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Teams Local Avatars
 // @namespace    local.teams.avatars
-// @version      1.1.0
+// @version      1.2.0
 // @description  Give Teams contacts a profile picture of your choosing, shown only in your browser.
 // @match        https://teams.microsoft.com/*
 // @match        https://teams.cloud.microsoft/*
@@ -35,16 +35,22 @@
   // ---------------------------------------------------------------------------
 
   function placeholder(initials, color) {
+    const xml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">' +
-      `<rect width="96" height="96" fill="${color}"/>` +
+      `<rect width="96" height="96" fill="${xml(color)}"/>` +
       '<text x="48" y="60" font-size="36" font-family="Helvetica" fill="#fff" ' +
-      `text-anchor="middle">${initials}</text></svg>`;
-    return 'data:image/svg+xml;base64,' + btoa(svg);
+      `text-anchor="middle">${xml(initials)}</text></svg>`;
+    // Not btoa(): it throws on letters like Ș or Ö and would stop the script.
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
   }
 
   const norm = (s) => String(s).trim().toLowerCase().replace(/\s+/g, ' ');
   const table = new Map(Object.entries(PHOTOS).map(([k, v]) => [norm(k), v]));
+
+  // Strip line breaks and other control characters from text that came from
+  // the network before it goes into a console line meant to be pasted as code.
+  const clean = (s) => String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
 
   const say = (...a) => console.log('%c[avatars]', 'color:#b4472e;font-weight:bold', ...a);
   const said = new Set();
@@ -58,13 +64,21 @@
   const AVATAR_PATH = /profilepicture|\/photos?(\/|$)/i;
   const ID_PARAMS = ['upn', 'userid', 'objectid', 'mri', 'user', 'id'];
   const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const EMAIL = /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/;
   const stripPrefix = (s) => s.replace(/^\d+:orgid:/i, '');
+  const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+
+  // Only Microsoft's own servers send avatars. Images from anywhere else (a
+  // picture or card someone posts in a chat, say) are ignored, so outsiders
+  // can't get their text into the console lines you copy from.
+  const TRUSTED_HOST = /(^|\.)(microsoft\.com|cloud\.microsoft|skype\.com|office\.com|office\.net)$/i;
 
   // Returns { name, id, keys } or null if this isn't a person's avatar.
   function whoIs(rawUrl) {
     if (!rawUrl || /^(data|blob):/i.test(rawUrl)) return null;
     let url;
     try { url = new URL(rawUrl, location.href); } catch { return null; }
+    if (url.protocol !== 'https:' || !TRUSTED_HOST.test(url.hostname)) return null;
     if (!AVATAR_PATH.test(url.pathname)) return null;
 
     let name = '';
@@ -79,10 +93,11 @@
     const afterPic = url.pathname.match(/\/(?:profilepicture\w*|photos?)\/([^/$][^/]*)/i);
     const inUsers = url.pathname.match(/\/users\/([^/]+)\//i);
     const pathId = afterPic ? afterPic[1] : inUsers && inUsers[1];
-    if (pathId) ids.push(stripPrefix(decodeURIComponent(pathId)));
+    if (pathId) ids.push(stripPrefix(safeDecode(pathId)));
 
-    // Teams, channels and group chats aren't people -- skip them.
-    const id = ids.find((x) => GUID.test(x) || x.includes('@'));
+    // Teams, channels and group chats aren't people -- skip them. Accept only
+    // IDs that are plainly a GUID or an email, never arbitrary text.
+    const id = ids.find((x) => GUID.test(x) || EMAIL.test(x));
     if (!id) return null;
 
     return { name, id, keys: [id, ...ids, name].map(norm).filter(Boolean) };
@@ -101,16 +116,19 @@
   function report(who, status, type, size) {
     const missing = status !== 200 || size === 0 || !/^image\//i.test(type || '');
 
+    const name = clean(who.name);
     if (LOG === 'all') {
       sayOnce('all:' + who.id,
-        `${missing ? 'NO PHOTO ' : 'has photo'}  ${who.name || '?'}  ` +
-        `[HTTP ${status}, ${type || 'no type'}, ${size} bytes]  key: '${who.id}'`);
+        `${missing ? 'NO PHOTO ' : 'has photo'}  ${name || '?'}  ` +
+        `[HTTP ${status}, ${clean(type) || 'no type'}, ${size} bytes]  key: ${JSON.stringify(who.id)}`);
     } else if (LOG === 'missing' && missing) {
-      const words = who.name.replace(/\(.*?\)/g, '').trim().split(/\s+/);
-      const initials = ((words[0] || '?')[0] + (words.length > 1 ? words.at(-1)[0] : '')).toUpperCase();
+      const words = name.replace(/\(.*?\)/g, '').trim().split(/\s+/);
+      const letter = (w) => ((w || '').match(/[\p{L}\p{N}]/u) || [''])[0];
+      const initials = (letter(words[0]) + (words.length > 1 ? letter(words.at(-1)) : '')).toUpperCase() || '?';
+      // JSON.stringify quotes and escapes, so the pasted line stays plain data.
       sayOnce('miss:' + who.id,
-        `no photo: ${who.name || who.id}\n` +
-        `    '${who.id}': placeholder('${initials}', '#3f7d44'),  // ${who.name}`);
+        `no photo: ${name || who.id}\n` +
+        `    ${JSON.stringify(who.id)}: placeholder(${JSON.stringify(initials)}, '#3f7d44'),  // ${name}`);
     }
   }
 

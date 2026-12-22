@@ -42,7 +42,7 @@ looks at the answer. If Teams had nothing (no picture), it prints:
 
 ```
 [avatars] no photo: Jane Doe (12345)
-    'a1b2c3d4-0000-1111-2222-333344445555': placeholder('JD', '#3f7d44'),  // Jane Doe (12345)
+    "a1b2c3d4-0000-1111-2222-333344445555": placeholder("JD", '#3f7d44'),  // Jane Doe (12345)
 ```
 
 The second line is ready to copy into `PHOTOS`. The long code is the person's
@@ -58,12 +58,13 @@ The script holds pictures as text (a "data URL") so it doesn't need to
 download anything. In **Terminal**, run this with your own file path:
 
 ```sh
-sips -s format jpeg -Z 128 ~/Desktop/jane.png --out /tmp/avatar.jpg >/dev/null \
-  && printf 'data:image/jpeg;base64,%s' "$(base64 -i /tmp/avatar.jpg | tr -d '\n')" | pbcopy
+f="$(mktemp -t avatar)" && sips -s format jpeg -Z 128 ~/Desktop/jane.png --out "$f" >/dev/null \
+  && printf 'data:image/jpeg;base64,%s' "$(base64 -i "$f" | tr -d '\n')" | pbcopy; rm -f "$f"
 ```
 
 It shrinks the photo to 128 px (small and fast), converts it to text, and
-**copies it to your clipboard**. Nothing gets printed; that's normal.
+**copies it to your clipboard**. Nothing gets printed; that's normal. The
+temporary file goes in your private temp folder and is deleted right away.
 
 ### 6. Add it to the list
 
@@ -108,6 +109,20 @@ to find out whether a request even happened there.
 **The script is huge now.**
 That's the photos. Every picture is several KB of text. The `-Z 128` in the
 Terminal command keeps them small. Use `-Z 64` for even smaller ones.
+
+---
+
+## Safety notes (work laptops)
+
+- **Only paste lines the script printed.** It only reads picture requests that
+  go to Microsoft's own servers, and it escapes everything it prints. Even so,
+  if a printed line looks odd (very long, or containing brackets or code), skip it.
+- **Keep your userscript manager's cloud sync off** for this script. With sync
+  on, your colleagues' IDs and the photos you picked get copied to a personal
+  Dropbox, Google Drive and so on.
+- The script sends nothing anywhere and asks for no special permissions
+  (`@grant none`). It has no auto-update URL, so it only changes when you
+  edit it. Check your company's rules on browser add-ons before you install one.
 
 ---
 
