@@ -1,4 +1,4 @@
-# Teams userscripts
+# Microsoft Teams userscripts
 
 Small add-ons for Teams on the web (`teams.microsoft.com` or
 `teams.cloud.microsoft`), in Firefox, Microsoft Edge or Google Chrome. They
