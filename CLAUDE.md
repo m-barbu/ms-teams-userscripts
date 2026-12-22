@@ -43,6 +43,19 @@
 - Firefox can be driven with Playwright, but it's a logged-in work session:
   ask first.
 
+## How Teams behaves
+
+- For people without a photo, Teams answers 200 with a 64×64 JPEG of their
+  initials, not a 404. So the script can't tell from the answer who has a
+  real photo.
+- Decided 2026-12-22: no automatic "has a photo?" detection. The script logs
+  every person once, as soon as Teams asks for their picture, and the user
+  picks who to add. `LOG` is just `true`/`false`. (Counting colours worked,
+  with initials pictures at 32–39 colours against 91–301 for photos, but was
+  dropped as more machinery than the job needs.)
+- In practice Teams loads avatars through `<img>` tags, with the
+  `displayname` query parameter in lowercase.
+
 ## Gotchas
 
 - Claude's Edit and Write tools turn `\u2028`/`\u2029` escapes into the raw

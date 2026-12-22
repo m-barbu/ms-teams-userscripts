@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Teams Local Avatars
 // @namespace    local.teams.avatars
-// @version      1.3.0
+// @version      1.4.0
 // @description  Give Teams contacts a profile picture of your choosing, shown only in your browser.
 // @match        https://teams.microsoft.com/*
 // @match        https://teams.cloud.microsoft/*
@@ -25,11 +25,10 @@
     'John Smith': placeholder('JS', '#2e6fb4'),
   };
 
-  // What to print in the console (open it with Cmd+Option+K):
-  //   'missing'  people with no Teams photo, each with a line ready to paste
-  //   'all'      every picture Teams asks for
-  //   'off'      nothing
-  const LOG = 'missing';
+  // true:  print each person Teams shows in the console (open it with
+  //        Cmd+Option+K), with a line ready to paste into PHOTOS.
+  // false: print nothing. Switch to this once your list is done.
+  const LOG = true;
 
   // ===========================================================================
   //  HOW IT WORKS: nothing below needs changing
@@ -40,8 +39,8 @@
     hookFetch(photos);
     hookXhr(photos);
     hookImages(photos);
-    if (LOG !== 'off') {
-      say(`running, ${photos.size} photo(s) configured, logging: ${LOG}`);
+    if (LOG) {
+      say(`running, ${photos.size} photo(s) configured`);
     }
   }
 
@@ -83,15 +82,15 @@
     return table;
   }
 
+  // Finds the picture for this person, if they're in PHOTOS.
   function lookup(photos, who) {
-    const key = who && who.keys.find((k) => photos.has(k));
-    if (!key) {
+    if (!who) {
       return null;
     }
-    if (LOG === 'all') {
-      sayOnce('hit:' + key, `replaced: ${who.name || key}`);
-    }
-    return photos.get(key);
+    const key = who.keys.find((k) => photos.has(k));
+    const photo = key ? photos.get(key) : null;
+    announce(who, photo);
+    return photo;
   }
 
   // --- 2. Is this a request for someone's picture? ---------------------------
@@ -158,18 +157,18 @@
     say(...words);
   }
 
-  // Called with Teams' answer for someone who isn't in PHOTOS.
-  function report(who, status, type, size) {
-    const hasPhoto = status === 200 && size > 0 && /^image\//i.test(type || '');
+  // Prints each person once: that their picture was replaced, or else a line
+  // ready to paste into PHOTOS.
+  function announce(who, photo) {
+    if (!LOG) {
+      return;
+    }
     const name = tidy(who.name);
-
-    if (LOG === 'all') {
-      sayOnce('all:' + who.id,
-        `${hasPhoto ? 'has photo' : 'NO PHOTO '}  ${name || '?'}  ` +
-        `[HTTP ${status}, ${tidy(type) || 'no type'}, ${size} bytes]  key: ${JSON.stringify(who.id)}`);
-    } else if (LOG === 'missing' && !hasPhoto) {
-      sayOnce('miss:' + who.id,
-        `no photo: ${name || who.id}\n` +
+    if (photo) {
+      sayOnce('replaced:' + who.id, `replaced: ${name || who.id}`);
+    } else {
+      sayOnce('seen:' + who.id,
+        `${name || who.id}\n` +
         `    ${JSON.stringify(who.id)}: placeholder(${JSON.stringify(initialsOf(name))}, '#3f7d44'),  // ${name}`);
     }
   }
@@ -195,14 +194,7 @@
         }));
       }
 
-      const answer = realFetch.apply(this, arguments);
-      if (who && LOG !== 'off') {
-        answer
-          .then((res) => res.clone().blob().then((body) =>
-            report(who, res.status, res.headers.get('content-type'), body.size)))
-          .catch(() => report(who, 0, '', 0));
-      }
-      return answer;
+      return realFetch.apply(this, arguments);
     };
   }
 
@@ -224,14 +216,6 @@
       const wantsFile = this.responseType === 'blob' || this.responseType === 'arraybuffer';
       if (photo && wantsFile) {
         return fakeXhrAnswer(this, photo.blob);
-      }
-
-      if (who && LOG !== 'off') {
-        this.addEventListener('loadend', () => {
-          const r = this.response;
-          const size = r ? r.size ?? r.byteLength ?? r.length ?? 0 : 0;
-          report(who, this.status, this.getResponseHeader('content-type'), size);
-        }, { once: true });
       }
       return realSend.apply(this, arguments);
     };
@@ -267,9 +251,6 @@
       if (photo) {
         img.removeAttribute('srcset');
         img.src = photo.url;
-      } else if (LOG !== 'off') {
-        img.addEventListener('load', () => report(who, 200, 'image/', img.naturalWidth), { once: true });
-        img.addEventListener('error', () => report(who, 0, '', 0), { once: true });
       }
     };
 

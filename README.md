@@ -1,6 +1,6 @@
 # Teams Local Avatars
 
-In Teams, people who never uploaded a profile picture show up as a grey
+In Teams, people who never uploaded a profile picture show up as a coloured
 circle with their initials. This script lets you choose a picture for them.
 
 Only you see it. The picture lives in your own browser, and nothing changes
@@ -34,29 +34,32 @@ Open Teams. Then open the browser's *console* with **Cmd + Option + K**. The
 console is a panel where websites and scripts print messages. You should see:
 
 ```
-[avatars] running, 2 photo(s) configured, logging: missing
+[avatars] running, 2 photo(s) configured
 ```
 
 The 2 are examples (Jane Doe and John Smith). You'll replace them later.
 
-### 4. Find people without a picture
+### 4. Find the people you want to change
 
 Keep the console open and click around Teams: chats, profiles, the member
-list of a group. Each time Teams loads someone's picture, the script checks
-whether they have one. If they don't, it prints:
+list of a group. The first time Teams shows someone, the script prints their
+name and a line for them:
 
 ```
-[avatars] no photo: Jane Doe (12345)
+[avatars] Jane Doe (12345)
     "a1b2c3d4-0000-1111-2222-333344445555": placeholder("JD", '#3f7d44'),  // Jane Doe (12345)
 ```
+
+It does this for everyone, whether they have a picture or not. You choose.
+For example, look for the people who show only initials in Teams, then find
+their names in the console.
 
 The long code is the person's *ID*: a label Teams gives each person. It
 stays the same even if they change their name. You'll copy the second line
 into the script in step 6. As it is, that line gives them a green square
 with their initials.
 
-People who already have a real picture aren't printed. To see everyone,
-change `const LOG = 'missing';` to `const LOG = 'all';`.
+People already on your list show up as `replaced: Jane Doe (12345)` instead.
 
 ### 5. Turn a photo into text
 
@@ -99,20 +102,22 @@ Save, then reload Teams.
 
 ### 7. Turn off the messages
 
-When you're done, change `const LOG = 'missing';` to `const LOG = 'off';`,
-save, and reload Teams.
+When your list is done, change `const LOG = true;` to `const LOG = false;`,
+save, and reload Teams. To add more people later, set it back to `true`.
 
 ---
 
 ## If something goes wrong
 
 **Nothing appears in the console.**
-Check that the add-on and the script are both switched on. Then reload Teams
-fully with **Cmd + Shift + R**.
+Check that the add-on and the script are both switched on, and that `LOG` is
+`true`. Then reload Teams fully with **Cmd + Shift + R**.
 
 **My picture doesn't show up.**
-Check that the left side is the ID from the console, not an email. Set `LOG`
-to `'all'` and find the person's line: it shows the exact ID Teams uses.
+Check that the left side is the ID from the console, not an email. If the
+console says `replaced:` for that person, the script did its part (see the
+next problem). If it prints their normal line instead, the left side doesn't
+match: copy the ID from that line.
 
 **The console says `skipped "…": use a PNG, JPEG, GIF or WebP picture`.**
 That entry isn't a normal photo. SVG files, for example, can hide code, so
@@ -147,9 +152,8 @@ To show someone's face, Teams asks Microsoft's servers something like:
 
 The script listens for that question. If Jane is on your list, it answers
 straight away with your picture, and the question never reaches Microsoft.
-If she isn't, the question goes through as usual. The script then looks at
-the answer, and if there was no picture, it prints her name and ID in the
-console.
+If she isn't, the question goes through as usual, and the script prints her
+name and ID in the console so you can add her.
 
 Teams asks for pictures in three different ways, so the script listens in
 three places:
