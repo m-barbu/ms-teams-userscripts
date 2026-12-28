@@ -27,9 +27,10 @@
 - People who aren't JavaScript developers. Write every README for a curious
   13-year-old (ELI13): short sentences, plain words, and explain any term
   (console, data URL, ID) the first time it appears.
-- The scripts run on a corporate macOS laptop, inside Teams, in Firefox,
-  Edge or Chrome. Edge and Chrome need Tampermonkey with "Allow User
-  Scripts" (or Developer mode) switched on.
+- They use macOS, Windows or Linux, often on a corporate laptop. Give steps
+  and keys for all three.
+- The scripts run inside Teams, in Firefox, Edge or Chrome. Edge and Chrome
+  need Tampermonkey with "Allow User Scripts" (or Developer mode) switched on.
 
 ## Code style
 

@@ -53,6 +53,11 @@ People already on your list show up as `replaced: Jane Doe (12345)` instead.
 The script can't open files on your computer, so each picture has to be
 written out as text inside the script. That text is called a *data URL*.
 
+This step shrinks the photo to 128 pixels and turns it into text. Follow the
+part for your computer.
+
+#### On a Mac
+
 Open **Terminal**, change `~/Desktop/jane.png` to your photo, and run:
 
 ```sh
@@ -62,10 +67,49 @@ printf 'data:image/jpeg;base64,%s' "$(base64 -i "$d/avatar.jpg" | tr -d '\n')" |
 rm -f "$d/avatar.jpg"; rmdir "$d"
 ```
 
-Paste all four lines at once. This shrinks the photo to 128 pixels, turns it
-into text, and copies that text to your clipboard. It doesn't print
-anything, and that's normal. If something goes wrong (for example, the photo
-isn't where you said), it stops and shows an error instead.
+Paste all four lines at once. The text is now on your clipboard, ready to
+paste. It doesn't print anything, and that's normal. If something goes wrong
+(for example, the photo isn't where you said), it shows an error instead.
+
+#### On Windows
+
+First copy where your photo is: hold **Shift**, right-click the photo, and
+choose **Copy as path**. In the text below, paste it in place of
+`"C:\Users\you\Desktop\jane.png"`. The quotes are already part of it.
+
+Then click **Start**, type `PowerShell`, open **Windows PowerShell**, and run:
+
+```powershell
+$file = "C:\Users\you\Desktop\jane.png"
+Add-Type -AssemblyName System.Drawing
+$photo = [System.Drawing.Image]::FromFile($file)
+$scale = 128 / [Math]::Max($photo.Width, $photo.Height)
+$small = New-Object System.Drawing.Bitmap($photo, [int]($photo.Width * $scale), [int]($photo.Height * $scale))
+$jpeg = New-Object System.IO.MemoryStream
+$small.Save($jpeg, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+Set-Clipboard ('data:image/jpeg;base64,' + [Convert]::ToBase64String($jpeg.ToArray()))
+$photo.Dispose()
+```
+
+Paste all the lines at once. The text is now on your clipboard, ready to
+paste. If you see an error in red, check the photo's name and try again.
+
+#### On Linux
+
+Install **ImageMagick**, a free tool for pictures, from your system's app
+store or package manager. Open your terminal, change `~/Desktop/jane.png` to
+your photo, and run:
+
+```sh
+d="$(mktemp -d)" &&
+convert ~/Desktop/jane.png -resize 128x128 "$d/avatar.jpg" &&
+printf 'data:image/jpeg;base64,%s' "$(base64 -w 0 "$d/avatar.jpg")" > ~/avatar.txt;
+rm -f "$d/avatar.jpg"; rmdir "$d"
+```
+
+Paste all four lines at once. The text is now in a file called `avatar.txt`
+in your home folder. Open it, copy everything, and delete the file when you're
+done.
 
 ### 4. Add people to the list
 
@@ -120,7 +164,7 @@ still doesn't change, Teams draws that picture in a way the script can't see.
 
 **The script got really long.**
 That's the photos: each one is a few thousand characters of text. Use
-`-Z 64` instead of `-Z 128` in step 3 to make them smaller.
+`64` instead of `128` in step 3 to make them smaller.
 
 ---
 

@@ -19,8 +19,8 @@ and add this script.
 
 ### 1. Check that it works
 
-Hide Teams with **Cmd + H**, use other apps for 10 minutes, then look at
-your status in Teams on your phone.
+[Hide Teams](../../README.md#keeping-teams-running-in-the-background), use
+other apps for 10 minutes, then look at your status in Teams on your phone.
 
 ### 2. Still going Away?
 

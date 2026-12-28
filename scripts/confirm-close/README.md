@@ -6,7 +6,8 @@ its window instead of closing it (see
 This script helps you remember.
 
 When you close the Teams window, the browser first asks **"Leave site?"**.
-Click **Cancel**, then press **Cmd + H** to hide Teams instead.
+Click **Cancel**, then
+[hide Teams](../../README.md#keeping-teams-running-in-the-background) instead.
 
 **Script:** [`teams-confirm-close.user.js`](teams-confirm-close.user.js)
 

@@ -1,0 +1,324 @@
+// ==UserScript==
+// @name         Teams Open Links
+// @namespace    local.teams.openlinks
+// @version      1.0.0
+// @description  Open links from Teams in the browser you choose.
+// @match        https://teams.microsoft.com/*
+// @match        https://teams.cloud.microsoft/*
+// @run-at       document-start
+// @grant        none
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  // ===========================================================================
+  //  SETTINGS: the only part you need to change
+  // ===========================================================================
+
+  // Where links open.
+  //   'default':   in your computer's default browser.
+  //   'ask':       a popup asks you each time.
+  //   'preferred': always in the PREFERRED browser below.
+  const MODE = 'default';
+
+  // The browser for the 'preferred' mode. Use a name from BROWSERS.
+  const PREFERRED = 'Firefox';
+
+  // The browsers the popup offers. Delete the ones you don't have. To add
+  // one, see "Adding another browser" in this script's README. Safari only
+  // exists on a Mac, so it's left out on other computers.
+  const BROWSERS = ['Safari', 'Google Chrome', 'Firefox', 'Microsoft Edge'];
+
+  // Links to these sites always stay in Teams, such as meeting invites.
+  const KEEP_IN_TEAMS = [
+    'teams.microsoft.com',
+    'teams.cloud.microsoft',
+    'teams.live.com',
+  ];
+
+  // Mac only: the name of the shortcut you made in the Shortcuts app.
+  const SHORTCUT = 'Open Teams Link';
+
+  // true: print a line in the console for each link (the main README shows
+  // how to open it).
+  const LOG = false;
+
+  // ===========================================================================
+  //  HOW IT WORKS: nothing below needs changing
+  // ===========================================================================
+
+  function start() {
+    if (!settingsAreValid()) {
+      return;
+    }
+    watchClicks();
+    hookWindowOpen();
+    muteLeaveQuestion();
+    log(`running, mode is "${MODE}"`);
+  }
+
+  // --- 1. Checking the computer and the settings -----------------------------
+
+  const ON_MAC = navigator.platform.startsWith('Mac');
+  const ON_WINDOWS = navigator.platform.startsWith('Win');
+
+  function availableBrowsers() {
+    return BROWSERS.filter((browser) => ON_MAC || browser !== 'Safari');
+  }
+
+  function settingsAreValid() {
+    if (!['default', 'ask', 'preferred'].includes(MODE)) {
+      complain(`MODE can't be "${MODE}". Use 'default', 'ask' or 'preferred'.`);
+      return false;
+    }
+    if (MODE === 'preferred' && !availableBrowsers().includes(PREFERRED)) {
+      complain(`PREFERRED is "${PREFERRED}", which isn't in BROWSERS or doesn't exist on this computer.`);
+      return false;
+    }
+    return true;
+  }
+
+  // --- 2. Which links to take over -------------------------------------------
+
+  // Turns text into a web address, or null if it isn't one.
+  function webAddress(text) {
+    try {
+      const url = new URL(text, location.href);
+      return /^https?:$/.test(url.protocol) ? url : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function staysInTeams(url) {
+    return KEEP_IN_TEAMS.some(
+      (host) => url.hostname === host || url.hostname.endsWith(`.${host}`),
+    );
+  }
+
+  // The address of the link that was clicked, or null if it's not for us.
+  function clickedAddress(event) {
+    const link = event.target.closest?.('a[href]');
+    if (!link || link.hasAttribute('download')) {
+      return null;
+    }
+    const url = webAddress(link.href);
+    return url && !staysInTeams(url) ? url : null;
+  }
+
+  // Safe Links is Microsoft's check for dangerous websites. Teams opens its
+  // checking page, which then goes on to the real address in "url".
+  function safeLinkTarget(url) {
+    const isSafeLink =
+      (url.hostname.endsWith('.office.net') && url.pathname.includes('/safelinks/')) ||
+      url.hostname.endsWith('.safelinks.protection.outlook.com');
+    return isSafeLink ? webAddress(url.searchParams.get('url') || '') : null;
+  }
+
+  // --- 3. Noticing a click ---------------------------------------------------
+
+  // The latest click: which link it was on, whether you held a key to skip
+  // this script, and whether its link was already opened.
+  let click = { link: null, skip: false, done: false };
+
+  // Teams opens some links itself and leaves the rest to the browser. The
+  // first listener runs before Teams sees the click, the second one after. If
+  // Teams didn't handle it by then, the browser would, so it's ours.
+  function watchClicks() {
+    window.addEventListener('click', (event) => {
+      const skip = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+      click = { link: clickedAddress(event), skip, done: false };
+    }, true);
+
+    window.addEventListener('click', (event) => {
+      const url = clickedAddress(event);
+      if (!url || click.skip || event.defaultPrevented) {
+        return;
+      }
+      event.preventDefault();
+      if (!click.done) {
+        click.done = true;
+        openLink(url, click.link || url);
+      }
+    });
+  }
+
+  // Teams opens links with window.open. It uses it for other things too, like
+  // signing in and calls, so only take over the link that was just clicked.
+  // Passing on the address Teams chose keeps the Safe Links check.
+  const realOpen = window.open;
+
+  function hookWindowOpen() {
+    window.open = function (address, ...rest) {
+      const url = address ? webAddress(address) : null;
+      const target = url && linkBehind(url);
+      if (!target || click.skip || staysInTeams(target)) {
+        return realOpen.call(window, address, ...rest);
+      }
+      click.done = true;
+      openLink(url, target);
+      return null;
+    };
+  }
+
+  // The link a window is being opened for, or null if it's something else.
+  function linkBehind(url) {
+    const target = safeLinkTarget(url);
+    if (target) {
+      return target;
+    }
+    return click.link && click.link.href === url.href ? url : null;
+  }
+
+  // --- 4. Picking the browser ------------------------------------------------
+
+  // `url` is what gets opened. `target` is the website it leads to, which is
+  // what the popup shows.
+  function openLink(url, target) {
+    if (MODE === 'ask') {
+      askWhichBrowser(target, (browser) => handOver(browser, url));
+    } else {
+      handOver(MODE === 'preferred' ? PREFERRED : 'default', url);
+    }
+  }
+
+  // --- 5. The popup ----------------------------------------------------------
+
+  function askWhichBrowser(target, onPick) {
+    document.getElementById('open-links-popup')?.remove();
+
+    const popup = make('dialog', '', {
+      width: '320px', padding: '20px', border: '1px solid GrayText',
+      borderRadius: '12px', colorScheme: 'light dark', background: 'Canvas',
+      color: 'CanvasText', font: '14px system-ui, sans-serif',
+    });
+    popup.id = 'open-links-popup';
+    popup.setAttribute('aria-label', 'Open link in');
+
+    popup.append(
+      make('div', 'Open link in…', { fontSize: '16px', fontWeight: '600' }),
+      make('div', target.hostname, { marginTop: '8px', fontWeight: '600', overflowWrap: 'anywhere' }),
+      make('div', target.href, {
+        margin: '4px 0 12px', maxHeight: '54px', overflow: 'auto',
+        fontSize: '12px', overflowWrap: 'anywhere',
+      }),
+      choice('Default browser', () => onPick('default')),
+      ...availableBrowsers().map((browser) => choice(browser, () => onPick(browser))),
+      choice('Cancel', () => {}),
+    );
+
+    function choice(label, action) {
+      const button = make('button', label, {
+        display: 'block', width: '100%', marginTop: '8px', padding: '8px',
+        font: 'inherit', cursor: 'pointer',
+      });
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        popup.close();
+        action();
+      });
+      return button;
+    }
+
+    // Keep Teams' own keyboard shortcuts out of the popup.
+    for (const type of ['keydown', 'keypress', 'keyup']) {
+      popup.addEventListener(type, (event) => event.stopPropagation());
+    }
+    popup.addEventListener('close', () => popup.remove());
+    document.body.append(popup);
+    popup.showModal();
+    popup.querySelector('button').focus();
+  }
+
+  // Link addresses are written as plain text, never as HTML.
+  function make(tag, text, style) {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    Object.assign(element.style, style);
+    return element;
+  }
+
+  // --- 6. Handing the link to your computer ----------------------------------
+
+  // A website can't start another browser. It can only hand the link to the
+  // helper you set up in this script's README, and the helper opens the browser.
+  function handOver(browser, url) {
+    const address = ON_MAC ? shortcutAddress(browser, url) : helperAddress(browser, url);
+    if (ON_WINDOWS && address.length > WINDOWS_LIMIT) {
+      log(`link to ${url.hostname} is too long to hand over, opening it here`);
+      realOpen.call(window, url.href, '_blank', 'noopener');
+      return;
+    }
+    log(`opening ${url.hostname} in: ${browser}`);
+    const link = document.createElement('a');
+    link.href = address;
+    handingOver = true;
+    link.click();
+    setTimeout(() => {
+      handingOver = false;
+    }, 1000);
+  }
+
+  // On a Mac, the helper is a shortcut in the Shortcuts app.
+  function shortcutAddress(browser, url) {
+    const input = encodeURIComponent(`${browser} ${url.href}`);
+    return `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}&input=text&text=${input}`;
+  }
+
+  // On Windows and Linux, the helper is a small script that opens addresses
+  // starting with "teams-open-link:".
+  function helperAddress(browser, url) {
+    return `teams-open-link:${encodeURIComponent(browser)}:${url.href}`;
+  }
+
+  // Edge and Chrome on Windows ignore addresses over 2048 characters. This
+  // leaves some room for characters they rewrite.
+  const WINDOWS_LIMIT = 2000;
+
+  let handingOver = false;
+
+  // Browsers treat handing over a link like leaving the page, so Teams or the
+  // Confirm Close script would ask "Leave site?". Teams stays open, so keep
+  // that question away for a moment.
+  function muteLeaveQuestion() {
+    window.addEventListener('beforeunload', (event) => {
+      if (handingOver) {
+        event.stopImmediatePropagation();
+      }
+    });
+
+    // Scripts that started before this one still get the event. For them,
+    // switch off the two ways to ask the question.
+    const proto = BeforeUnloadEvent.prototype;
+    const realPrevent = proto.preventDefault;
+    const realValue = Object.getOwnPropertyDescriptor(proto, 'returnValue');
+    proto.preventDefault = function () {
+      if (!handingOver) {
+        realPrevent.call(this);
+      }
+    };
+    Object.defineProperty(proto, 'returnValue', {
+      ...realValue,
+      set(value) {
+        if (!handingOver) {
+          realValue.set.call(this, value);
+        }
+      },
+    });
+  }
+
+  // --- 7. Messages in the console --------------------------------------------
+
+  function log(message) {
+    if (LOG) {
+      console.log(`[Open Links] ${message}`);
+    }
+  }
+
+  function complain(message) {
+    console.warn(`[Open Links] ${message}`);
+  }
+
+  start();
+})();

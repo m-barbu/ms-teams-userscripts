@@ -2,7 +2,8 @@
 
 Small add-ons for Teams on the web (`teams.microsoft.com` or
 `teams.cloud.microsoft`), in Firefox, Microsoft Edge or Google Chrome. They
-run only in your own browser. They don't change the Teams desktop app.
+run only in your own browser, on Mac, Windows or Linux. They don't change the
+Teams desktop app.
 
 ## The scripts
 
@@ -11,6 +12,7 @@ run only in your own browser. They don't change the Teams desktop app.
 | [Local avatars](scripts/local-avatars/)      | Give people a profile picture of your choosing. Only you see it.     |
 | [Confirm close](scripts/confirm-close/)      | Ask "Leave site?" before Teams closes, so you can hide it instead.   |
 | [Keep available](scripts/keep-available/)    | Keep your status Available while Teams runs in the background.       |
+| [Open links](scripts/open-links/)            | Open links from Teams in the browser you choose.                     |
 
 Each one works on its own. Use one, some or all.
 
@@ -67,15 +69,16 @@ script's name. Settings are at the top, under `SETTINGS`.
 The *console* is a panel where websites and scripts print messages. Some
 scripts print things there for you. The keys to open it are:
 
-- **Firefox:** Cmd + Option + K
-- **Edge or Chrome:** Cmd + Option + J
+- **Firefox:** Cmd + Option + K (Mac) or Ctrl + Shift + K (Windows, Linux)
+- **Edge or Chrome:** Cmd + Option + J (Mac) or Ctrl + Shift + J (Windows,
+  Linux)
 
 ### Teams as an app
 
 Edge and Chrome can install Teams as an *app*. Then Teams runs in its own
-window, without tabs or an address bar, and has its own icon in the Dock. To
-install it in Edge, open Teams, click the **⋯** menu, then **Apps** →
-**Install this site as an app**.
+window, without tabs or an address bar, and has its own icon in the Dock
+(Mac) or taskbar (Windows and Linux). To install it in Edge, open Teams, click
+the **⋯** menu, then **Apps** → **Install this site as an app**.
 
 ### Keeping Teams running in the background
 
@@ -83,10 +86,14 @@ Teams only sends you *notifications* (the pop-ups for new messages) while
 it's open. If you close its window, they stop. So don't close it. Hide it
 instead:
 
-- **Cmd + H** hides the window.
-- **Cmd + M** shrinks it into the Dock.
+- **Mac:** press **Cmd + H** to hide the window, or **Cmd + M** to shrink it
+  into the Dock.
+- **Windows:** click the **–** button at the top of the window.
+- **Linux:** click the **–** button at the top of the window. If there isn't
+  one, as in GNOME, press **Super + H**. Super is the key with the Windows
+  logo.
 
-Click the Teams icon in the Dock to bring it back.
+Click the Teams icon in the Dock or taskbar to bring it back.
 
 **In Edge, also do this:** type `edge://settings/system` into the address
 bar. Under **"Never put these sites to sleep"**, add `teams.microsoft.com`
@@ -99,9 +106,9 @@ power, and then notifications and scripts stop.
 
 **A script doesn't seem to run.**
 Check that the add-on and the script are both switched on. Then reload
-Teams fully with **Cmd + Shift + R**. In Edge or Chrome, also check the
-**Allow User Scripts** switch from setup step 1. Each script's own README
-has more tips.
+Teams fully with **Cmd + Shift + R** (on Windows and Linux, **Ctrl + Shift +
+R**). In Edge or Chrome, also check the **Allow User Scripts** switch from
+setup step 1. Each script's own README has more tips.
 
 **Edge or Chrome won't install the add-on, or the switch is greyed out.**
 Work laptops are often set up by the company's IT team, and they can block
