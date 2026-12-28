@@ -14,6 +14,19 @@ others use a helper registered for `teams-open-link:`.
 - Hand over the address Teams chose, not the one in the message, so Safe
   Links still checks it.
 
+## How Teams opens links
+
+Read from Teams' public code on 2026-12-28 (`atp-safelinks-helper`):
+
+- A click handler stops the browser's own action, waits for the Safe Links
+  policy, then calls `window.open(address, '_blank', 'noopener,noreferrer')`.
+- With Safe Links on, the address is
+  `<Teams' file host>/evergreen-assets/safelinks/2/atp-safelinks.html?url=…`.
+  That host changes: it was `statics.teams.cdn.office.net` and is now
+  `teams.public.onecdn.static.microsoft`. Never rely on the host alone.
+- Otherwise it's the link itself, sometimes with extra parameters such as
+  `linkOpenTime` or `clickparams`.
+
 ## Handing over a link
 
 Tested 2026-12-28 in Chromium and Firefox:

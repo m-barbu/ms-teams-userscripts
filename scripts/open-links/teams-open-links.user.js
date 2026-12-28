@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Teams Open Links
 // @namespace    local.teams.openlinks
-// @version      1.0.0
+// @version      1.0.1
 // @description  Open links from Teams in the browser you choose.
 // @match        https://teams.microsoft.com/*
 // @match        https://teams.cloud.microsoft/*
@@ -40,8 +40,8 @@
   // Mac only: the name of the shortcut you made in the Shortcuts app.
   const SHORTCUT = 'Open Teams Link';
 
-  // true: print a line in the console for each link (the main README shows
-  // how to open it).
+  // true: print a line in the console for each click on a link, and for each
+  // window Teams opens (the main README shows how to open the console).
   const LOG = false;
 
   // ===========================================================================
@@ -109,11 +109,22 @@
 
   // Safe Links is Microsoft's check for dangerous websites. Teams opens its
   // checking page, which then goes on to the real address in "url".
-  function safeLinkTarget(url) {
-    const isSafeLink =
-      (url.hostname.endsWith('.office.net') && url.pathname.includes('/safelinks/')) ||
+  const MICROSOFT = /(^|\.)(office\.net|live\.net|static\.microsoft|teams\.microsoft\.com)$/;
+
+  function isSafeLinksPage(url) {
+    return (MICROSOFT.test(url.hostname) && url.pathname.includes('/safelinks/')) ||
       url.hostname.endsWith('.safelinks.protection.outlook.com');
-    return isSafeLink ? webAddress(url.searchParams.get('url') || '') : null;
+  }
+
+  // The website an address leads to: the real one if it's a checking page,
+  // otherwise the address itself.
+  function destination(url) {
+    const inner = url.searchParams.get('url');
+    const target = inner ? webAddress(inner) : null;
+    if (target && (isSafeLinksPage(url) || isClickedLink(target))) {
+      return target;
+    }
+    return url;
   }
 
   // --- 3. Noticing a click ---------------------------------------------------
@@ -129,6 +140,9 @@
     window.addEventListener('click', (event) => {
       const skip = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
       click = { link: clickedAddress(event), skip, done: false };
+      if (click.link) {
+        log(`click on a link to ${click.link.hostname}${skip ? ', skipped (key held)' : ''}`);
+      }
     }, true);
 
     window.addEventListener('click', (event) => {
@@ -144,17 +158,20 @@
     });
   }
 
-  // Teams opens links with window.open. It uses it for other things too, like
-  // signing in and calls, so only take over the link that was just clicked.
-  // Passing on the address Teams chose keeps the Safe Links check.
+  // Teams opens most links with window.open. It uses it for other things too,
+  // like signing in and calls, so only take over links. Passing on the address
+  // Teams chose keeps the Safe Links check.
   const realOpen = window.open;
 
   function hookWindowOpen() {
-    window.open = function (address, ...rest) {
+    window.open = function (...details) {
+      const [address, , features] = details;
       const url = address ? webAddress(address) : null;
-      const target = url && linkBehind(url);
-      if (!target || click.skip || staysInTeams(target)) {
-        return realOpen.call(window, address, ...rest);
+      const target = url && destination(url);
+      const isLink = target && (isClickedLink(target) || hasNoOpener(features));
+      if (!isLink || click.skip || staysInTeams(target)) {
+        log(`left to Teams: ${target ? target.hostname : 'a window of its own'}`);
+        return realOpen.apply(window, details);
       }
       click.done = true;
       openLink(url, target);
@@ -162,13 +179,16 @@
     };
   }
 
-  // The link a window is being opened for, or null if it's something else.
-  function linkBehind(url) {
-    const target = safeLinkTarget(url);
-    if (target) {
-      return target;
-    }
-    return click.link && click.link.href === url.href ? url : null;
+  // Teams may add things after the "?" of a link, so compare what's before it.
+  function isClickedLink(url) {
+    const { link } = click;
+    return Boolean(link) && link.origin === url.origin && link.pathname === url.pathname;
+  }
+
+  // "noopener" means Teams gives up control of the new window, as it does for
+  // links. It needs that control for its own windows, like signing in.
+  function hasNoOpener(features) {
+    return /\b(noopener|noreferrer)\b/.test(String(features || ''));
   }
 
   // --- 4. Picking the browser ------------------------------------------------

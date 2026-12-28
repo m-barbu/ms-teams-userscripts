@@ -241,7 +241,8 @@ Add its name in two places, spelled the same way in both:
 - To skip the script for one link, hold **Cmd** (Mac) or **Ctrl** (Windows
   and Linux) while you click. The link then opens the way it did before.
 - Files, meetings and other things that Teams opens inside its own window
-  still open there.
+  still open there. If you choose to open a file in the browser, it opens in
+  the browser you picked.
 - Some companies use *Safe Links*, Microsoft's check for dangerous websites.
   The script keeps that check: you may see its page for a moment in the new
   browser.
@@ -259,9 +260,19 @@ Add its name in two places, spelled the same way in both:
 **Nothing happens at all.**
 You may have clicked **Cancel** when the browser asked to open another app.
 Reload Teams and try again. Also check that you did step 1, and that the
-browser you picked is installed. If it still doesn't work, set `LOG` to
-`true`, open the [console](../../README.md#the-console), and click the link
-again. No new line means the script didn't notice the link.
+browser you picked is installed. If it still doesn't work, find out where it stops. Set `LOG` to
+`true`, save, and reload Teams. Open the
+[console](../../README.md#the-console), click the link again, and look for
+lines that start with `[Open Links]`:
+
+- **No `running` line:** the script isn't switched on. See the
+  [main README](../../README.md#if-something-goes-wrong).
+- **`click on a link`, then `opening …`:** the script did its part. Check
+  the helper from step 1.
+- **`left to Teams`:** the script saw the link but didn't think it was one it
+  should open.
+- **`running`, but nothing when you click:** Teams opened the link in a way
+  the script doesn't know.
 
 **Mac: Shortcuts says it can't find the shortcut.**
 Its name must be exactly `Open Teams Link`, with the same capitals and
