@@ -97,12 +97,13 @@ paste. If you see an error in red, check the photo's name and try again.
 #### On Linux
 
 Install **ImageMagick**, a free tool for pictures, from your system's app
-store or package manager. Open your terminal, change `~/Desktop/jane.png` to
-your photo, and run:
+store or package manager. Open your *terminal*, the app for typing commands,
+type `bash` and press **Enter**. Then change `~/Desktop/jane.png` to your
+photo, and run:
 
 ```sh
 d="$(mktemp -d)" &&
-convert ~/Desktop/jane.png -resize 128x128 "$d/avatar.jpg" &&
+"$(command -v magick || echo convert)" ~/Desktop/jane.png -resize 128x128 "$d/avatar.jpg" &&
 printf 'data:image/jpeg;base64,%s' "$(base64 -w 0 "$d/avatar.jpg")" > ~/avatar.txt;
 rm -f "$d/avatar.jpg"; rmdir "$d"
 ```
