@@ -4,6 +4,15 @@ This script supports macOS, Windows and Linux. Keep every step, setting and
 message working for all three. macOS uses a shortcut (`shortcuts://`); the
 others use a helper registered for `teams-open-link:`.
 
+## Layout
+
+- `README.md`: the short overview and the three steps. Details go in a guide.
+- `guides/`: one short page per topic, and one per system. Tips for a single
+  system go in that system's guide.
+- `sources/`: the helper scripts people copy. Guides link to them and never
+  repeat their code. Each installer stays one file that works when pasted, so
+  nobody has to download or run a file.
+
 ## Security rules
 
 - Any website can call the helpers, and links come from other people. Each
@@ -49,8 +58,8 @@ Tested 2026-12-28 in Chromium and Firefox:
 - On Linux desktops such as GNOME, Chromium asks the desktop portal, not
   `xdg-open`. The portal only finds the helper through `mimeinfo.cache`, so
   testing with `xdg-open` isn't enough. Not every system has
-  `update-desktop-database`, and `gio mime` doesn't help, so the README adds
-  the line itself.
+  `update-desktop-database`, and `gio mime` doesn't help, so
+  `linux-install.sh` adds the line itself.
 - Chromium on Windows drops addresses over 2048 characters (`kMaxUrlLength`
   in `platform_util_win.cc`). So `helperAddress()` leaves the link as
   it is instead of encoding it again.
@@ -59,9 +68,8 @@ Tested 2026-12-28 in Chromium and Firefox:
 
 - Real hand-overs open a browser dialog that blocks later clicks. Record the
   address in most tests, and launch only one for real.
-- The helpers are in the README. Take them from there, and test them with a
-  fake `open`, `Start-Process` (`nix shell nixpkgs#powershell -c pwsh`) or
-  browser command. Install the Linux one with `HOME` and the `XDG_*_HOME`
-  variables set to a temporary folder, and test clicks inside
-  `dbus-run-session` with its own `xdg-desktop-portal`. Otherwise they reach
-  the real desktop.
+- The helpers are in `sources/`. Test them with a fake `open`,
+  `Start-Process` (`nix shell nixpkgs#powershell -c pwsh`) or browser
+  command. Install the Linux one with `HOME` and the `XDG_*_HOME` variables
+  set to a temporary folder, and test clicks inside `dbus-run-session` with
+  its own `xdg-desktop-portal`. Otherwise they reach the real desktop.

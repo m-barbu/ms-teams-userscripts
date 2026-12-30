@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Teams Open Links
 // @namespace    local.teams.openlinks
-// @version      1.1.0
+// @version      1.1.1
 // @description  Open links from Teams in the browser you choose.
 // @match        https://teams.microsoft.com/*
 // @match        https://teams.cloud.microsoft/*
@@ -26,7 +26,7 @@
   const PREFERRED = 'Firefox';
 
   // The browsers the popup offers. Delete the ones you don't have. To add
-  // one, see "Adding another browser" in this script's README. Safari only
+  // one, see "Add another browser" in this script's README. Safari only
   // exists on a Mac, so it's left out on other computers.
   const BROWSERS = ['Safari', 'Google Chrome', 'Firefox', 'Microsoft Edge'];
 
@@ -286,7 +286,8 @@
   // --- 6. Handing the link to your computer ----------------------------------
 
   // A website can't start another browser. It can only hand the link to the
-  // helper you set up in this script's README, and the helper opens the browser.
+  // helper (see "Set up the helper" in this script's README), which opens the
+  // browser.
   function handOver(browser, url) {
     const address = ON_MAC ? shortcutAddress(browser, url) : helperAddress(browser, url);
     if (ON_WINDOWS && address.length > WINDOWS_LIMIT) {

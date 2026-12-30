@@ -8,7 +8,9 @@
 - `scripts/<name>/`: one folder per script, holding `teams-<name>.user.js`
   and a `README.md` with only that script's steps. It links to the main
   README for shared things instead of repeating them. A folder may also have
-  a `CLAUDE.md` with notes for that script alone.
+  a `CLAUDE.md` with notes for that script alone. If the README gets long,
+  split it into short pages in `guides/`, and keep other code people copy in
+  `sources/` (see `scripts/open-links/`).
 
 ## Adding a script
 
