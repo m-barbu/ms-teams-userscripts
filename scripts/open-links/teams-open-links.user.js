@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Teams Open Links
 // @namespace    local.teams.openlinks
-// @version      1.0.1
+// @version      1.1.0
 // @description  Open links from Teams in the browser you choose.
 // @match        https://teams.microsoft.com/*
 // @match        https://teams.cloud.microsoft/*
@@ -36,6 +36,13 @@
     'teams.cloud.microsoft',
     'teams.live.com',
   ];
+
+  // Links in the box where you write messages. Which click should this script
+  // act on? MODE still decides where the link opens.
+  //   'never': none. This script leaves those links alone.
+  //   'key':   a click while you hold Cmd (Mac) or Ctrl (Windows and Linux).
+  //   'click': a normal click.
+  const MESSAGE_BOX = 'never';
 
   // Mac only: the name of the shortcut you made in the Shortcuts app.
   const SHORTCUT = 'Open Teams Link';
@@ -74,6 +81,10 @@
     }
     if (MODE === 'preferred' && !availableBrowsers().includes(PREFERRED)) {
       complain(`PREFERRED is "${PREFERRED}", which isn't in BROWSERS or doesn't exist on this computer.`);
+      return false;
+    }
+    if (!['never', 'key', 'click'].includes(MESSAGE_BOX)) {
+      complain(`MESSAGE_BOX can't be "${MESSAGE_BOX}". Use 'never', 'key' or 'click'.`);
       return false;
     }
     return true;
@@ -129,8 +140,8 @@
 
   // --- 3. Noticing a click ---------------------------------------------------
 
-  // The latest click: which link it was on, whether you held a key to skip
-  // this script, and whether its link was already opened.
+  // The latest click: which link it was on, whether this script should leave
+  // it alone, and whether its link was already opened.
   let click = { link: null, skip: false, done: false };
 
   // Teams opens some links itself and leaves the rest to the browser. The
@@ -138,10 +149,11 @@
   // Teams didn't handle it by then, the browser would, so it's ours.
   function watchClicks() {
     window.addEventListener('click', (event) => {
-      const skip = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
-      click = { link: clickedAddress(event), skip, done: false };
-      if (click.link) {
-        log(`click on a link to ${click.link.hostname}${skip ? ', skipped (key held)' : ''}`);
+      const link = clickedAddress(event);
+      const skip = shouldSkip(event, link);
+      click = { link, skip, done: false };
+      if (link) {
+        log(`click on a link to ${link.hostname}${skip ? ', left alone' : ''}`);
       }
     }, true);
 
@@ -156,6 +168,18 @@
         openLink(url, click.link || url);
       }
     });
+  }
+
+  // Holding a key while you click skips this script. Links you can edit are in
+  // the message box, where the MESSAGE_BOX setting decides.
+  function shouldSkip(event, link) {
+    const { metaKey, ctrlKey, shiftKey, altKey } = event;
+    const inMessageBox = link && event.target.isContentEditable;
+    if (!inMessageBox || MESSAGE_BOX === 'click') {
+      return metaKey || ctrlKey || shiftKey || altKey;
+    }
+    const openKeyHeld = ON_MAC ? metaKey : ctrlKey;
+    return MESSAGE_BOX === 'never' || !openKeyHeld || shiftKey || altKey;
   }
 
   // Teams opens most links with window.open. It uses it for other things too,

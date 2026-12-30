@@ -211,6 +211,13 @@ reload Teams.
   have. Safari only shows up on a Mac.
 - **`KEEP_IN_TEAMS`:** websites whose links stay in Teams, such as meeting
   invites.
+- **`MESSAGE_BOX`:** which click the script acts on in the box where you
+  write messages. `MODE` still decides where the link opens.
+  - `'never'`: none. The script leaves those links alone.
+  - `'key'`: a click while you hold **Cmd** (Mac) or **Ctrl** (Windows and
+    Linux). A normal click only moves the text cursor, so you can still edit
+    the link.
+  - `'click'`: a normal click.
 - **`SHORTCUT`:** only for a Mac. The shortcut's name, if you called it
   something else.
 - **`LOG`:** change to `true` to see a line in the
@@ -239,13 +246,16 @@ Add its name in two places, spelled the same way in both:
 ## Good to know
 
 - To skip the script for one link, hold **Cmd** (Mac) or **Ctrl** (Windows
-  and Linux) while you click. The link then opens the way it did before.
+  and Linux) while you click. The link then opens the way it did before. In
+  the box where you write messages, the `MESSAGE_BOX`
+  [setting](#settings) decides what that key does.
 - Files, meetings and other things that Teams opens inside its own window
   still open there. If you choose to open a file in the browser, it opens in
   the browser you picked.
 - Some companies use *Safe Links*, Microsoft's check for dangerous websites.
   The script keeps that check: you may see its page for a moment in the new
-  browser.
+  browser. A link in a message you're still writing may open without the
+  check, so only open links you trust there.
 - The other browser has its own sign-ins. A work website may ask you to log
   in again there.
 - On Windows, a PowerShell window may flash when a link opens. Very long
@@ -269,6 +279,9 @@ lines that start with `[Open Links]`:
   [main README](../../README.md#if-something-goes-wrong).
 - **`click on a link`, then `opening …`:** the script did its part. Check
   the helper from step 1.
+- **`click on a link` with `left alone`:** you held a key, or the link is in
+  the box where you write messages. See `MESSAGE_BOX` in
+  [Settings](#settings).
 - **`left to Teams`:** the script saw the link but didn't think it was one it
   should open.
 - **`running`, but nothing when you click:** Teams opened the link in a way

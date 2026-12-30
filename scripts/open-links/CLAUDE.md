@@ -27,6 +27,16 @@ Read from Teams' public code on 2026-12-28 (`atp-safelinks-helper`):
 - Otherwise it's the link itself, sometimes with extra parameters such as
   `linkOpenTime` or `clickparams`.
 
+Links in the message box, read from the same code on 2026-12-30:
+
+- The box is CKEditor 5 with Teams' own link plugin. Links are normal
+  `<a href>` elements in an editable area (`isContentEditable`).
+- That plugin has no click handler that opens links. In the app, Cmd/Ctrl +
+  click still opens them in the browser Teams runs in. How it does that is
+  unknown.
+- When Teams doesn't handle a click there, the script opens the link itself,
+  so Safe Links doesn't check it.
+
 ## Handing over a link
 
 Tested 2026-12-28 in Chromium and Firefox:
